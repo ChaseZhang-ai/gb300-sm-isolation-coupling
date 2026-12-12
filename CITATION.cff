@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "Please cite the v03 manuscript when using these measurements or scripts."
+title: "Beyond SM Isolation: Dissecting Non-SM Compute–Communication Interference Across Memory, L2 Cache, Dual-Die Topology, and Module Power on 4× NVIDIA GB300"
+authors:
+  - name: "RSI-Science Computer Architecture Characterization Study"
+version: "v03"
+repository-code: "https://github.com/ChaseZhang-ai/gb300-sm-isolation-coupling"
+url: "https://github.com/ChaseZhang-ai/gb300-sm-isolation-coupling/blob/main/paper/gb300-sm-isolation-coupling-v03.pdf"

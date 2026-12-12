@@ -16,6 +16,17 @@ For a measured slowdown of *s* percent and predicted slowdown of *p* percent, th
 
 For each precision and M, take the median of five GPU latencies separately for each system. Divide the baseline median by the C4-Aware median. Report the geometric mean across 15 equally weighted ratios. A ratio above one counts as a win. The two-cell pilot and component ablations are excluded.
 
+### Overlap excess
+
+Why does the [benchmark JSON](experiments/round_03/artifacts/r3c_tp4_cudagraph_e2e.json) report 79.30% while the manuscript reports 83.3%? They use different estimates of ideal execution time. For each system and cell, subtract the ideal time from the median of the five seed timings, floor at zero and sum over all 15 cells. The reduction is one minus the C4-Aware sum divided by the naïve CE sum.
+
+| Ideal time per cell | Naïve CE | C4-Aware | Reduction |
+|---|---:|---:|---:|
+| Benchmark · shared bound | 7.4129 ms | 1.5345 ms | 79.30% |
+| Paper · per-engine pipeline bound | 4.6990 ms | 0.7828 ms | 83.34% |
+
+The shared bound takes the larger of isolated compute time and the fastest isolated collective time among CE, NCCL and NVLS. The paper allows each system its own isolated collective time *t* and accounts for the exposed final quarter of the collective. Its bound is **max(compute time, 0.75 × t) + 0.25 × t**. For C4-Aware, read the selected engine from each cell's policy. [verify.py](verify.py) computes both reductions from the archived timings. Neither percentage measures the change in total layer time.
+
 ## Hardware protocol
 
 The manuscript reports four 152-SM GB300 GPUs with NV18 connectivity on dual-socket Grace ARM64, driver 595.71.05, CUDA 13.2.78 and the `lmsysorg/sglang:v0.5.10.post1-cu130` image. Reported libraries include PyTorch 2.9.1, NCCL 2.27.7, FlashInfer 0.6.7.post3, CUTLASS 4.4.2 and Triton 3.5.1. GPU scripts also use NVML bindings. The two original experiment specifications describe plans, including candidate images and trays. Use the manuscript and measurements for executed conditions.

@@ -45,3 +45,21 @@ for baseline, expected in [("Sequential", 1.167), ("Unpartitioned-NCCL", 1.012),
     speed = geometric_mean(ratios)
     print(f"{baseline:22} {speed:.5f}x   {sum(r > 1 for r in ratios)}/15 wins")
     check(round(speed, 3) == expected, baseline)
+
+# The benchmark and manuscript subtract different ideal pipeline times.
+for shared, target in ((True, 79.30), (False, 83.34)):
+    totals = []
+    for system in ("Naive-ZeroSM-CE", "C4-Aware"):
+        excess = 0.0
+        for cell in cells.values():
+            engine = "ce" if system == "Naive-ZeroSM-CE" else cell["c4_policy"]["engine"]
+            comm = cell[f"t_{engine}_iso_ms"]
+            ideal = max(cell["t_comp_iso_ms"], 0.75 * comm) + 0.25 * comm
+            if shared:
+                ideal = cell["t_ideal_zero_contention_ms"]
+            excess += max(0.0, median(cell["per_seed_ms"][system]) - ideal)
+        totals.append(excess)
+    reduction = 100 * (1 - totals[1] / totals[0])
+    label = "Shared" if shared else "Per-engine"
+    print(f"{label} bound: {totals[0]:.4f} -> {totals[1]:.4f} ms ({reduction:.2f}% reduction)")
+    check(round(reduction, 2) == target, label)

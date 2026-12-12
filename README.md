@@ -65,6 +65,8 @@ The heatmap shows speedup over naïve copy engines, with overlapping NCCL in par
 
 The small margin over NVLS makes it an important comparison. Wins count lower median latency across five seeds and do not establish statistical significance. [Per-seed timings](experiments/round_03/artifacts/r3c_tp4_cudagraph_e2e.json) · [Figure 6 PDF](paper/figures/fig6_tp4_end_to_end.pdf)
 
+The paper reports an **83.3% reduction in excess latency** relative to naïve CE. The benchmark summary gives 79.3% with a shared baseline. [Compare both calculations](METHODS.md#overlap-excess) using the same seed timings.
+
 ## Reproduction
 
 Run the integrity and result checks from the repository root with Python 3.11 or newer. No GPU or external packages are needed for this step.
