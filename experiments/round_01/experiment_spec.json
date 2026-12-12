@@ -1,0 +1,248 @@
+{
+  "schema_version": 1,
+  "experiment_id": "E001",
+  "direction_id": "d-scout_03-1",
+  "round": 1,
+  "stage": "pilot",
+  "purpose": "confirmatory",
+  "title": "Round 01 Pilot: Four-Channel Causal Disentanglement of Non-SM, Dual-Die/2-CTA, and DVFS Coupling Under Concurrent NVLink-5 (NV18) on 4x GB300 (sm_103)",
+  "hypothesis_statement": "On 4x NVIDIA GB300 (sm_103, 152 SMs, 129 MB L2, 1400W GPU / 2900W module TDP, NV18 full-mesh), SM isolation via Zero-SM Copy-Engine offload and disjoint CUDA Green Contexts fails to eliminate compute-communication interference: (H1a) >=1.2 TB/s full-duplex NV18 Copy-Engine traffic degrades strictly L2-resident kernels (>3% cycle-normalized slowdown) and/or HBM/NVFP4 kernels beyond linear HBM byte-sum roofline predictions (>5% excess cycle-normalized slowdown); (H1b) CUDA Green Context SM splits induce placement-dependent or 2-CTA (cta_group::2) vs 1-CTA excess slowdown divergence (>3% after wave-quantization control); and (H1c) concurrent peak FP8/NVFP4 Tensor Core + NV18 execution induces sustained (>=6 s) DVFS SM clock droop (>=1.5%) inflating wall-clock slowdown independently of cycle-level contention.",
+  "hardware_ground_truth": {
+    "host": "GB300-tray-15",
+    "remote_workspace": "./round_01",
+    "gpu_name": "NVIDIA GB300",
+    "gpu_count": 4,
+    "compute_capability": "10.3",
+    "sm_count": 152,
+    "l2_cache_mb": 129,
+    "memory_gib": 276,
+    "power_limit_w": 1400.0,
+    "module_power_limit_w": 2900.0,
+    "interconnect": "NV18 full-mesh across 4 GPUs (GPU0/GPU1 on Grace Socket 0 CPUs 0-71; GPU2/GPU3 on Grace Socket 1 CPUs 72-143)",
+    "cpu_arch": "aarch64",
+    "driver_version": "595.71.05",
+    "host_cuda_version": "13.2.78",
+    "docker_image": "lmsysorg/sglang:nightly-dev-cu13-20261203-daba845f",
+    "container_cuda_version": "13.0.3",
+    "torch_version": "2.14.1+cu130",
+    "cutlass_version": "4.8.0",
+    "flashinfer_version": "0.7.5.post1",
+    "triton_version": "3.8.0"
+  },
+  "independent_variables": [
+    "communication_mode: {M0_isolated, M1_zero_sm_ce_50pct, M1_zero_sm_ce_100pct, M2_sm_p2p_16sm, M2_nccl_unpartitioned, M3_nvls_if_supported}",
+    "hbm_stream_intensity: {HBM_100pct, HBM_50pct, HBM_25pct}",
+    "l2_working_set_mb: {16, 32, 64, 96, 192, 512}",
+    "gemm_precision: {BF16, FP8, NVFP4}",
+    "gemm_batch_M: {64, 256, 1024, 4096} at fixed N=8192, K=8192 (cold-L2 rotated weights >=512 MB; plus warm-L2 control at NVFP4 M=256)",
+    "green_context_split_sm: {152+0, 144+8, 136+16, 128+24, 120+32, 80+72_or_76+76_per_alignment}",
+    "green_context_equal_sm_placement: {Placement_Low, Placement_High, Placement_Mid_CrossDie} at fixed alignment-safe S_comp (target 72 SMs, or 64 SMs if alignment=16)",
+    "kernel_cta_group_mode: {uniform_1cta_microbench, tcgen05_1cta_gemm, tcgen05_2cta_gemm}",
+    "launch_control_mode: {eager_stream_loop, cuda_graph_or_persistent_kernel} (AH4 control)",
+    "steady_state_power_regime: {BF16_M4096_iso, BF16_M4096_ce100, FP8_M4096_iso, FP8_M4096_ce100, NVFP4_M4096_iso, NVFP4_M4096_ce100}"
+  ],
+  "controlled_variables": [
+    "All 4 GPUs execute symmetric concurrent workloads simultaneously to exercise true 4-GPU NV18 full-mesh and 2900W dual-GPU module power envelope",
+    "Host CUDA 13.2.78 nvcc used for native CUDA 13.2 Green Context APIs and sm_103a microbenchmarks/CUTLASS kernels; container sglang cu13 used for PyTorch/FlashInfer/NCCL",
+    "Cold-L2 weight rotation ring (>=512 MB, ~4x 129 MB L2) enforced for HBM-streaming GEMM benchmarks; explicit 3-pass pre-warm enforced for L2-resident probes",
+    "Fixed cuBLASLt/CUTLASS algorithm ID pinned per (precision, M, N, K) across M0/M1/M2 and SASS-verified via cuobjdump -sass",
+    "Compute timed window strictly nested inside active steady-state CE window (CE starts >=200 ms before and stops >=200 ms after compute timing)",
+    "Wave-exact tile dimensions (e.g., M=6144, N=6144 -> 2304 tiles of 128x128, divisible by 64, 72, 128, 144 and their halves) used in Channel 3B equal-SM placement tests to zero out integer wave quantization",
+    "Host CPU activity minimized (OMP_NUM_THREADS=4, 10 ms sleep-based NVML polling, no busy-spin loops) so Grace CPU power does not perturb the 2900W module budget",
+    "Fixed pre-warm phase, randomized condition order per seed block, and 2.0 s inter-trial cooldown to eliminate thermal-ramp order bias",
+    "Matched bidirectional NV18 byte volume across CE and SM-driven P2P/NCCL comparisons"
+  ],
+  "confounders": [
+    "152 actual SMs (19x8) vs nominal 160 SMs causing alignment mismatches if hardcoded",
+    "129 MB L2 cache silently caching 38 MB NVFP4 or 67 MB FP8 weight matrices during repeated GEMM loops",
+    "Copy-Engine queue starvation or mutual HBM pushback reducing concurrent NV18 rate below 1.2 TB/s",
+    "Host CUDA stream launch / workqueue serialization mimicking hardware contention (AH4)",
+    "2900 W Grace+2xGB300 module power limit coupling with host CPU load or asymmetric GPU activity",
+    "Black-box cuBLASLt autotuner silently switching between 1-CTA and 2-CTA or split-K kernels across conditions",
+    "Thermal drift across sequential trials creating spurious DVFS frequency differences",
+    "Integer wave quantization on 2-CTA clusters confounding dual-die spatial asymmetry (AH3)"
+  ],
+  "dependent_variables": [
+    {
+      "name": "Primary Composite Falsification Ratio (max of channel signals normalized to F1/F2/F3 boundaries)",
+      "metric_key": "primary_falsification_ratio"
+    },
+    {
+      "name": "Probe 0 Verified SM Count",
+      "metric_key": "probe0_sm_count"
+    },
+    {
+      "name": "Probe 0 Verified L2 Cache Size (MB)",
+      "metric_key": "probe0_l2_cache_mb"
+    },
+    {
+      "name": "Probe 0 Isolated Peak HBM3e 50/50 Read+Write Bandwidth (GB/s)",
+      "metric_key": "probe0_hbm_peak_rw50_gbs"
+    },
+    {
+      "name": "Probe 0 Isolated Peak Bidirectional NV18 Copy-Engine Bandwidth per GPU (GB/s)",
+      "metric_key": "probe0_nv18_ce_bidir_peak_gbs"
+    },
+    {
+      "name": "Probe 0 Isolated Peak Bidirectional NV18 SM-P2P Bandwidth per GPU (GB/s)",
+      "metric_key": "probe0_nv18_sm_p2p_bidir_peak_gbs"
+    },
+    {
+      "name": "Probe 0 NVLS Multicast Support Flag (1=supported, 0=unsupported)",
+      "metric_key": "probe0_nvls_supported"
+    },
+    {
+      "name": "Probe 0 Per-SM Inter-Half vs Intra-Half L2/Coherence Latency Gap (%)",
+      "metric_key": "probe0_sm_topology_latency_gap_pct"
+    },
+    {
+      "name": "Channel 1/2 Strictly L2-Resident (16-32 MB) Cycle-Normalized Slowdown Under CE-100% (%)",
+      "metric_key": "l2_resident_ce100_cycle_slowdown_pct"
+    },
+    {
+      "name": "Channel 1/2 Max Positive Excess Cycle-Normalized Slowdown Above Linear HBM Roofline AH1 Across HBM/NVFP4 Regimes (%)",
+      "metric_key": "max_hbm_nvfp4_excess_slowdown_pct"
+    },
+    {
+      "name": "Channel 1/2 NVFP4 M=256 Cold-L2 Cycle-Normalized Slowdown Under CE-100% (%)",
+      "metric_key": "nvfp4_m256_ce100_cycle_slowdown_pct"
+    },
+    {
+      "name": "Channel 1/2 BF16 M=4096 High-AI Reference Cycle-Normalized Slowdown Under CE-100% (%)",
+      "metric_key": "bf16_m4096_ce100_cycle_slowdown_pct"
+    },
+    {
+      "name": "Channel 1/2 Zero-SM CE vs SM-Driven NCCL/P2P Slowdown Difference on NVFP4 M=256 (percentage points)",
+      "metric_key": "ce_vs_sm_nccl_nvfp4_m256_diff_pct"
+    },
+    {
+      "name": "Channel 1/2 Aggregate Concurrent HBM Efficiency ((B_comp_ovl + B_nvl_ovl) / B_hbm_peak)",
+      "metric_key": "hbm_aggregate_efficiency_ce100"
+    },
+    {
+      "name": "Channel 1/2 AH4 Control: CUDA Graph/Persistent vs Eager Stream Slowdown Difference (%)",
+      "metric_key": "ah4_graph_vs_eager_diff_pct"
+    },
+    {
+      "name": "Channel 3 Wave-Controlled Green Context 2-CTA vs 1-CTA / Placement Excess Divergence (%)",
+      "metric_key": "gc_2cta_placement_excess_diff_pct"
+    },
+    {
+      "name": "Channel 3 Equal-SM Placement_Low vs Placement_High/Mid Throughput Divergence (%)",
+      "metric_key": "gc_low_vs_high_sm_diff_pct"
+    },
+    {
+      "name": "Channel 4 Sustained (>=6 s) Peak NVML SM Clock Droop (Overlapped vs Isolated, %)",
+      "metric_key": "dvfs_sustained_clock_droop_pct"
+    },
+    {
+      "name": "Channel 4 Max Sustained Per-GPU Power Draw (W)",
+      "metric_key": "dvfs_max_power_w"
+    },
+    {
+      "name": "Channel 4 Max Wall-Clock Minus Cycle-Normalized Slowdown Gap (DVFS Contribution, percentage points)",
+      "metric_key": "dvfs_wall_vs_cycle_gap_pct"
+    },
+    {
+      "name": "Minimum Signal-to-IQR Ratio Across Supporting Channels",
+      "metric_key": "min_channel_signal_to_iqr"
+    }
+  ],
+  "baselines": [
+    "M0_isolated: Isolated single-workload execution on full 152 SMs with 0% NV18 traffic (per-precision, per-M, per-working-set baseline)",
+    "AH1_linear_hbm_roofline_null: Analytical roofline prediction s_pred_AH1 = max(0, B_comp_iso / (B_HBM_peak_rw50 - B_NVL_bidir_ovl) - 1), predicting 0% slowdown for L2-resident and sub-headroom HBM workloads and exact additive byte accounting at HBM saturation",
+    "M2_sm_driven_comm: Unpartitioned SM-driven communication baseline (NCCL AllGather/AllReduce and 16-SM LDG/STG P2P at matched bidirectional NV18 volume)",
+    "BF16_M4096_reference: High-AI compute-bound BF16 GEMM under CE-100%, replicating the ~4% regime of Zero-SM NCCL (arXiv:2611.18075)",
+    "Green_Context_1CTA_and_Uniform: 1-CTA (cta_group::1) and wave-exact uniform SM microbenchmark at identical S_comp SM counts"
+  ],
+  "competing_hypotheses": [
+    {
+      "id": "AH1",
+      "statement": "Pure HBM Byte-Accounting / Orthogonal Roofline: Copy-Engine slowdown is fully explained by linear HBM3e read+write byte summation (B_comp + B_NVL <= B_HBM_peak) with zero L2/NV-HBI crossbar coupling on L2-resident kernels.",
+      "distinct_prediction": "l2_resident_ce100_cycle_slowdown_pct <= 3.0%, hbm_aggregate_efficiency_ce100 >= 0.95, and max_hbm_nvfp4_excess_slowdown_pct stays within +/-5.0% of s_pred_AH1 across all HBM intensities and BF16/FP8/NVFP4 batch sizes."
+    },
+    {
+      "id": "AH2",
+      "statement": "Pure 1400W/2900W TDP DVFS Power Coupling: Wall-clock slowdown during concurrent compute + NV18 arises solely from autonomous SM frequency droop while cycle-normalized IPC/throughput remains unaffected.",
+      "distinct_prediction": "dvfs_sustained_clock_droop_pct >= 5.0% explains virtually all wall-clock slowdown (dvfs_wall_vs_cycle_gap_pct >= 5.0 pp), while cycle-normalized slowdown across L2-resident and high-AI GEMMs stays <= 3.0%."
+    },
+    {
+      "id": "AH3",
+      "statement": "Pure 2-CTA Wave Quantization (Monolithic Dual-Die Fungibility): Super-linear Green Context degradation stems strictly from integer wave quantization ceil(T / floor(S_comp/2)) rather than dual-die NV-HBI or L2-partition placement asymmetry.",
+      "distinct_prediction": "Under wave-exact tile counts and identical S_comp in Channel 3B, Placement_Low, Placement_High, and Placement_Mid_CrossDie produce <= 3.0% divergence (gc_low_vs_high_sm_diff_pct <= 3.0%) and wave-normalized 2-CTA vs 1-CTA excess slowdown difference stays <= 3.0%."
+    },
+    {
+      "id": "AH4",
+      "statement": "CUDA Runtime / Copy-Engine Queue Serialization: Observed CE overlap overhead is a software launch or workqueue serialization artifact rather than hardware memory/interconnect contention.",
+      "distinct_prediction": "Eliminating host launches during the timed window via CUDA Graphs / persistent GPU kernels collapses observed CE-100% slowdown by >50% relative to eager stream launches (|ah4_graph_vs_eager_diff_pct| large, graph slowdown -> <= 3.0%)."
+    }
+  ],
+  "sampling_protocol": {
+    "seeds": [0, 1, 2, 3, 4],
+    "n_per_seed": 1,
+    "timed_repeats_per_condition": 5,
+    "warmup_iterations": 10,
+    "inner_window_min_s": 0.5,
+    "channel4_steady_state_duration_s": 6.5,
+    "channel4_ramp_discard_s": 1.5,
+    "nvml_poll_interval_ms": 10,
+    "trial_order": "randomized_per_seed_block",
+    "inter_trial_cooldown_s": 2.0
+  },
+  "statistical_method": {
+    "type": "paired_nonparametric_and_bootstrap",
+    "detail": "Across 5 independent seed blocks (randomized condition order per block, each repeat aggregating >=0.5 s active GPU execution or 5.0 s steady-state for Channel 4), compute median, IQR, mean, std, and 10,000-resample percentile 95% bootstrap CI for every slowdown, excess-over-AH1, placement divergence, and DVFS clock-droop metric. Compute signal_to_iqr = |median| / max(IQR, 1e-6) and paired sign-flip/Wilcoxon test across the 5 seed blocks. Primary falsification ratio is computed from block medians: primary_falsification_ratio = max(l2_resident_ce100_cycle_slowdown_pct / 3.0, max_hbm_nvfp4_excess_slowdown_pct / 5.0, gc_2cta_placement_excess_diff_pct / 3.0, dvfs_sustained_clock_droop_pct / 1.5)."
+  },
+  "success_criteria": {
+    "metric_key": "primary_falsification_ratio",
+    "op": ">=",
+    "value": 1.6
+  },
+  "falsification_criteria": {
+    "metric_key": "primary_falsification_ratio",
+    "op": "<=",
+    "value": 1.0
+  },
+  "channel_decision_thresholds": {
+    "validity_gates": {
+      "probe0_sm_count_expected": 152,
+      "probe0_nv18_ce_bidir_min_gbs": 1200.0,
+      "l2_residency_bw_min_ratio_to_hbm": 1.4,
+      "min_signal_to_iqr_for_support": 3.0,
+      "max_ah4_launch_artifact_pct": 3.0
+    },
+    "H1a_F1_non_sm_hbm_l2": {
+      "falsified_if": "l2_resident_ce100_cycle_slowdown_pct <= 3.0 AND max_hbm_nvfp4_excess_slowdown_pct <= 5.0",
+      "supported_if": "(l2_resident_ce100_cycle_slowdown_pct >= 5.0 OR max_hbm_nvfp4_excess_slowdown_pct >= 8.0) AND signal_to_iqr >= 3.0"
+    },
+    "H1b_F2_green_ctx_dual_die_2cta": {
+      "falsified_if": "gc_2cta_placement_excess_diff_pct <= 3.0 AND gc_low_vs_high_sm_diff_pct <= 3.0",
+      "supported_if": "(gc_2cta_placement_excess_diff_pct >= 8.0 OR gc_low_vs_high_sm_diff_pct >= 5.0) AND signal_to_iqr >= 3.0"
+    },
+    "H1c_F3_dvfs_power_coupling": {
+      "falsified_if": "dvfs_sustained_clock_droop_pct < 1.5",
+      "supported_if": "dvfs_sustained_clock_droop_pct >= 5.0 AND signal_to_iqr >= 3.0"
+    }
+  },
+  "required_artifacts": [
+    "artifacts/probe0_topology.json",
+    "artifacts/probe0_smid_latency_matrix.csv",
+    "artifacts/ch12_hbm_l2_overlap.json",
+    "artifacts/ch12_gemm_overlap.json",
+    "artifacts/ch12_sass_verification.txt",
+    "artifacts/ch3_green_context.json",
+    "artifacts/ch3_smid_assignments.json",
+    "artifacts/ch4_dvfs_steady_state.json",
+    "artifacts/ch4_nvml_timeseries.csv",
+    "artifacts/pilot_summary_metrics.json",
+    "artifacts/execution_log.txt"
+  ],
+  "stopping_rule": "Terminate as supports (proceed to Round 02 full characterization & predictive model) if all validity gates pass, primary_falsification_ratio >= 1.6, and the driving channel has signal_to_iqr >= 3.0 with 95% bootstrap CI above its falsification boundary. Terminate as contradicts (trigger negative-result verification protocol certifying SM-Isolation Sufficiency on GB300) if all validity gates pass and primary_falsification_ratio <= 1.0 (all of F1, F2, F3 hold simultaneously). Mark inconclusive if 1.0 < primary_falsification_ratio < 1.6, signal_to_iqr < 3.0, or any validity gate fails (e.g., NV18 CE bandwidth < 1200 GB/s or AH4 launch serialization detected). Hard-stop if wall-clock exceeds 1800 s or GPU-hours exceed 2.0.",
+  "resource_caps": {
+    "max_runtime_s": 1800,
+    "target_runtime_s": 1080,
+    "max_gpu_hours": 2.0,
+    "gpu_count": 4,
+    "host": "GB300-tray-15"
+  }
+}

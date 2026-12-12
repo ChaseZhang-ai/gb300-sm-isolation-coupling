@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 224" width="1120" height="224" role="img" aria-label="Beyond SM Isolation. Four GB300 GPUs, two dies per GPU.">
+<defs>
+<linearGradient id="bg"><stop stop-color="#0a1327"/><stop offset="1" stop-color="#133556"/></linearGradient>
+<pattern id="grid" width="14" height="12" patternUnits="userSpaceOnUse"><rect width="11" height="9" rx="1.5" fill="#64e4cc"/></pattern>
+<g id="gpu"><rect width="148" height="78" rx="11" fill="#0e2039" stroke="#6789a7"/><rect x="10" y="10" width="60" height="58" fill="url(#grid)"/><rect x="78" y="10" width="60" height="58" fill="url(#grid)" opacity=".58"/></g>
+</defs>
+<rect width="1120" height="224" rx="18" fill="url(#bg)"/>
+<g font-family="Arial,Helvetica,sans-serif">
+<text x="42" y="53" fill="#64e4cc" font-size="17" font-weight="bold" letter-spacing="3">GPU ARCHITECTURE   /   GB300</text>
+<text x="39" y="124" fill="white" font-size="60" font-weight="bold" letter-spacing="-2">Beyond SM Isolation</text>
+<text x="42" y="174" fill="#c4d5ee" font-size="23">Compute and communication on four NVIDIA GB300 GPUs</text>
+</g>
+<path d="M803 61H1005V163H803ZM803 61L1005 163M803 163L1005 61" stroke="#ffbc6f" stroke-width="3" fill="none"/>
+<use href="#gpu" x="729" y="22"/><use href="#gpu" x="931" y="22"/><use href="#gpu" x="729" y="124"/><use href="#gpu" x="931" y="124"/>
+</svg>

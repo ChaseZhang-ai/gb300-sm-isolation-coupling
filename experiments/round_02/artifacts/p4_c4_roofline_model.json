@@ -1,0 +1,51 @@
+{
+  "model_name": "C4-Roofline",
+  "schema_version": 1,
+  "frozen_timestamp_utc": "2026-12-10T19:35:41.611346Z",
+  "cal_only_verified": true,
+  "calibration_shape": "N=8192, K=8192 + Pillar 1B/3 microbenchmarks ONLY (ZERO held-out LLM shapes)",
+  "calibration_input_files": [
+    "p0_preflight_probe.json",
+    "p1_directional_ce_and_l2_cliff.json",
+    "p1_synthetic_engines_and_fullmesh.json",
+    "p2_dvfs_power_and_module2900w.json",
+    "p3_green_ctx_disentanglement.json"
+  ],
+  "n_calibration_gemm_points": 33,
+  "n_fitted_parameters": 10,
+  "params_sha256": "8ea9415e0abc2992a31a555102e6e31b2129b474363e5a6598bee5bf1fd70269",
+  "params": {
+    "k_TX": 0.47452968900114917,
+    "k_RX": 1.3908610009133167,
+    "p_ridge": 2.61670977991375,
+    "r_scale": 2.9058161116657435,
+    "gamma_burst": 0.0019593286901212568,
+    "c_RX": 18.952736610597167,
+    "eta_L2": 2.9999999999999996,
+    "lambda_stall": 0.7077221968056177,
+    "alpha_droop": 0.6833836664634034,
+    "alpha_boost": 0.6158838864032147
+  },
+  "constants": {
+    "B_hbm_peak_gbs": 6772.004,
+    "L2_phys_mb": 129.25,
+    "delta_L2_mb": 14.0,
+    "f_max_mhz": 2070.0,
+    "P_cap_gpu_w": 1400.0,
+    "P_static_w": 233.85360625,
+    "p_TX_w_per_tbps": 93.7165116717744,
+    "p_RX_w_per_tbps": 40.818036019508085,
+    "AI_ridge_phys": {
+      "BF16": 238.50601863697202,
+      "FP8": 508.55042141591184,
+      "NVFP4": 572.2621557486666
+    },
+    "S_tot": 152,
+    "delta_2cta": 0.009219133507374133,
+    "delta_die": 0.07554678271225335
+  },
+  "in_sample_calibration_fit": {
+    "wall_runtime_mape_pct": 1.5499420808805993,
+    "cycle_runtime_mape_pct": 2.205254399020876
+  }
+}

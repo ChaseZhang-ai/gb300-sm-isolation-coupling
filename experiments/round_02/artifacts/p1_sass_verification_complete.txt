@@ -1,0 +1,78 @@
+=== Complete Round 02 SASS & Kernel Verification (All 12 GEMMs + NVLS + CUTLASS 1Sm/2Sm) ===
+
+[BF16 M=64 N=8192 K=8192 backend=cuBLASLt]
+  kernel=nvjet_sm103_tst_64x64_64x16_2x1_2cta_v_bz_NNT | cuda_us=21.8
+
+[BF16 M=256 N=8192 K=8192 backend=cuBLASLt]
+  kernel=nvjet_sm103_tst_128x128_64x8_2x2_2cta_h_bz_NNT | cuda_us=30.2
+
+[BF16 M=1024 N=8192 K=8192 backend=cuBLASLt]
+  kernel=nvjet_sm103_tst_128x256_64x6_2x2_2cta_h_bz_NNT | cuda_us=78.1
+
+[BF16 M=4096 N=8192 K=8192 backend=cuBLASLt]
+  kernel=nvjet_sm103_tst_128x256_64x6_2x1_2cta_v_bz_NNT | cuda_us=283.4
+
+[FP8 M=64 N=8192 K=8192 backend=cuBLASLt]
+  kernel=nvjet_sm103_qqtst_128x32_128x11_2x2_2cta_h_bz_TNT | cuda_us=8.5
+
+[FP8 M=256 N=8192 K=8192 backend=cuBLASLt]
+  kernel=nvjet_sm103_qqtst_112x128_128x9_1x2_2cta_h_bz_TNN | cuda_us=11.5
+
+[FP8 M=1024 N=8192 K=8192 backend=cuBLASLt]
+  kernel=nvjet_sm103_qqtst_128x256_128x6_2x2_2cta_h_bz_TNT | cuda_us=40.2
+
+[FP8 M=4096 N=8192 K=8192 backend=cuBLASLt]
+  kernel=nvjet_sm103_qqtst_128x256_128x6_2x1_2cta_v_bz_TNT | cuda_us=133.4
+
+[NVFP4 M=64 N=8192 K=8192 backend=trtllm]
+  kernel=gemm_Bfloat16_E2m1E2m1_Fp32_bA16_bB16_t128x128x256u2_s4_et128x128_m128x128x64_cga1x1x1_16dp256b_rM_TN_transOut_schedS_sm100f | cuda_us=10.2
+
+[NVFP4 M=256 N=8192 K=8192 backend=trtllm]
+  kernel=gemm_Bfloat16_E2m1E2m1_Fp32_bA16_bB16_t128x128x256u2_s4_et128x128_m128x128x64_cga1x1x1_16dp256b_rM_TN_transOut_schedS_sm100f | cuda_us=11.0
+
+[NVFP4 M=1024 N=8192 K=8192 backend=trtllm]
+  kernel=gemm_Bfloat16_E2m1E2m1_Fp32_bA16_bB16_t128x128x256u2_s4_et128x128_m128x128x64_cga1x1x1_16dp256b_rM_TN_transOut_schedS_sm100f | cuda_us=40.1
+
+[NVFP4 M=4096 N=8192 K=8192 backend=trtllm]
+  kernel=gemm_Bfloat16_E2m1E2m1_Fp32_bA16_bB16_t128x128x256u2_s4_et128x128_m128x128x64_cga1x1x1_16dp256b_rM_TN_transOut_schedS_sm100f | cuda_us=143.9
+
+=== NVLS Hardware Multicast SASS (libce_nvls_driver.so) ===
+  Function : _Z26nvls_allreduce_bf16_kernelP5uint4mij11NvlsBarPtrs
+  /*05e0*/                   LDGMC.E.ADD.BF16x8.RN.STRONG.SYS R12, [R16.64+URZ] ;  /* 0x00000000100c79a5 */
+NVLS_MULTIMEM_SASS_VERIFIED=True
+
+=== CUTLASS 4.4.2 1Sm vs 2Sm tcgen05 SASS (p3_gc_disentangle) ===
+  Function : _ZN7cutlass13device_kernelINS_4gemm6kernel13GemmUniversalIN4cute5tupleIJiiiiEEENS1_10collective13CollectiveMmaINS1_35MainloopSm100TmaUmmaWarpSpecializedILi6ELi2ELi4ENS5_IJNS4_1CILi1EEESB_SB_EEEEENS5_IJNSA_ILi128EEESE_NSA_ILi64EEEEEENS_10bfloat16_tENS5_IJlSB_lEEESH_SI_NS4_8TiledMMAINS4_8MMA_AtomIJNS4_20SM100_MMA_F16BF16_SSISH_SH_fLi128ELi128ELNS4_4UMMA5MajorE0ELSN_0ELNSM_7ScaleInE0ELSO_0EEEEEENS4_6LayoutISC_NS5_IJNSA_ILi0EEESS_SS_EEEEENS5_IJNS4_10UnderscoreESV_SV_EEEEENS4_13SM90_TMA_LOADENS4_14ComposedLayoutINS4_7SwizzleILi3ELi4ELi3EEENS4_18smem_ptr_flag_bitsILi16EEENSR_INS5_IJNSA_ILi8EEESF_EEENS5_IJSF_SB_EEEEEEEvNS4_8identityESY_S18_vS19_EENS_8epilogue10collective18CollectiveEpilogueINS1B_23Sm100TmaWarpSpecializedILi4ELi2ELi32ELb1ELb0EEEJSG_NS5_IJNSR_ISE_SB_EENSR_INSA_ILi32EEESB_EEEEESH_SI_SH_SI_NS1B_6fusion15FusionCallbacksIS1F_NS1K_17LinearCombinationISH_fSH_fLNS_15FloatRoundStyleE2EEESG_S1J_JEEENS4_5SM1004TMEM4LOAD26SM100_TMEM_LOAD_32dp32b32xESY_NSZ_INS10_ILi2ELi4ELi3EEES13_NSR_INS5_IJS14_S1H_EEENS5_IJS1H_SB_EEEEEEENS4_39AutoVectorizingCopyWithAssumedAlignmentILi128EEENS4_14SM90_TMA_STOREES1Y_S20_S20_EEEvvEEEEvNT_6ParamsE
+  /*2dc0*/                   UTCATOMSWS.FIND_AND_SET.ALIGN UP0, UR5, UR5 ;                                      /* 0x00000005000575e3 */
+  /*2e20*/                   UTCATOMSWS.FIND_AND_SET.ALIGN UP0, UR5, UR5 ;                                      /* 0x00000005000575e3 */
+  /*35d0*/                   UTCHMMA gdesc[UR32], gdesc[UR34], tmem[UR8], tmem[UR18], idesc[UR19], UP4 ;        /* 0x00ff1222200075ea */
+  /*35e0*/                   UTCHMMA gdesc[UR28], gdesc[UR30], tmem[UR8], tmem[UR18], idesc[UR19], UPT ;        /* 0x00ff121e1c0075ea */
+  /*35f0*/                   UTCHMMA gdesc[UR24], gdesc[UR26], tmem[UR8], tmem[UR18], idesc[UR19], UPT ;        /* 0x00ff121a180075ea */
+  /*3610*/                   UTCHMMA gdesc[UR20], gdesc[UR22], tmem[UR8], tmem[UR18], idesc[UR19], UPT ;        /* 0x00ff1216140075ea */
+  /*3620*/                   UTCBAR [UR12], URZ ;                                                               /* 0x000000ff0c0073e9 */
+  /*36d0*/                   UTCBAR [UR7], URZ ;                                                                /* 0x000000ff070073e9 */
+  /*3ad0*/                   UTCATOMSWS.AND URZ, UR8 ;                                                          /* 0x0000000800ff79e3 */
+  Function : _ZN7cutlass13device_kernelINS_4gemm6kernel13GemmUniversalIN4cute5tupleIJiiiiEEENS1_10collective13CollectiveMmaINS1_35MainloopSm100TmaUmmaWarpSpecializedILi8ELi2ELi4ENS5_IJNS4_1CILi2EEENSA_ILi1EEESC_EEEEENS5_IJNSA_ILi256EEENSA_ILi128EEENSA_ILi64EEEEEENS_10bfloat16_tENS5_IJlSC_lEEESJ_SK_NS4_8TiledMMAINS4_8MMA_AtomIJNS4_26SM100_MMA_F16BF16_2x1SM_SSISJ_SJ_fLi256ELi128ELNS4_4UMMA5MajorE0ELSP_0ELNSO_7ScaleInE0ELSQ_0EEEEEENS4_6LayoutINS5_IJSC_SC_SC_EEENS5_IJNSA_ILi0EEESV_SV_EEEEENS5_IJNS4_10UnderscoreESY_SY_EEEEENS4_18SM100_TMA_2SM_LOADENS4_14ComposedLayoutINS4_7SwizzleILi3ELi4ELi3EEENS4_18smem_ptr_flag_bitsILi16EEENST_INS5_IJNSA_ILi8EEESH_EEENS5_IJSH_SC_EEEEEEEvNS4_8identityES11_S1B_vS1C_EENS_8epilogue10collective18CollectiveEpilogueINS1E_23Sm100TmaWarpSpecializedILi4ELi2ELi32ELb1ELb0EEEJNS5_IJSG_SG_SH_EEENS5_IJNST_ISG_SC_EENST_INSA_ILi32EEESC_EEEEESJ_SK_SJ_SK_NS1E_6fusion15FusionCallbacksIS1I_NS1O_17LinearCombinationISJ_fSJ_fLNS_15FloatRoundStyleE2EEES1J_S1N_JEEENS4_5SM1004TMEM4LOAD26SM100_TMEM_LOAD_32dp32b32xENS4_13SM90_TMA_LOADENS12_INS13_ILi2ELi4ELi3EEES16_NST_INS5_IJS17_S1L_EEENS5_IJS1L_SC_EEEEEEENS4_39AutoVectorizingCopyWithAssumedAlignmentILi128EEENS4_14SM90_TMA_STOREES23_S25_S25_EEEvvEEEEvNT_6ParamsE
+  /*32a0*/                   UTCATOMSWS.2CTA.FIND_AND_SET.ALIGN UP1, UR6, UR6 ;                                 /* 0x00000006000675e3 */
+  /*3300*/                   UTCATOMSWS.2CTA.FIND_AND_SET.ALIGN UP1, UR6, UR6 ;                                 /* 0x00000006000675e3 */
+  /*3dc0*/                   UTCHMMA.2CTA gdesc[UR38], gdesc[UR40], tmem[UR10], tmem[UR24], idesc[UR25], UP3 ;  /* 0x00ff1828260075ea */
+  /*3dd0*/                   UTCHMMA.2CTA gdesc[UR34], gdesc[UR36], tmem[UR10], tmem[UR24], idesc[UR25], UPT ;  /* 0x00ff1824220075ea */
+  /*3de0*/                   UTCHMMA.2CTA gdesc[UR30], gdesc[UR32], tmem[UR10], tmem[UR24], idesc[UR25], UPT ;  /* 0x00ff18201e0075ea */
+  /*3e00*/                   UTCHMMA.2CTA gdesc[UR26], gdesc[UR28], tmem[UR10], tmem[UR24], idesc[UR25], UPT ;  /* 0x00ff181c1a0075ea */
+  /*3e10*/                   UTCBAR.2CTA.MULTICAST [UR15], URZ, UR12 ;                                          /* 0x000000ff0f0073e9 */
+  /*3e50*/                   UTCBAR.2CTA.MULTICAST [UR9], URZ, UR11 ;                                           /* 0x000000ff090073e9 */
+  /*4440*/                   UTCATOMSWS.AND URZ, UR8 ;                                                          /* 0x0000000800ff79e3 */
+CUTLASS_1SM_2SM_SASS_VERIFIED=True
+
+=== FlashInfer / cuBLASLt tcgen05/UTCMMA SASS Check ===
+  libcublasLt (/usr/local/cuda-13.0/targets/sbsa-linux/lib/libcublasLt.so) sm_100/sm_103 ELF count=1247
+    ELF file    5: libcublasLt.5.sm_100.cubin
+    ELF file   12: libcublasLt.12.sm_100.cubin
+    ELF file   19: libcublasLt.19.sm_100.cubin
+    ELF file   26: libcublasLt.26.sm_100.cubin
+    ELF file   33: libcublasLt.33.sm_100.cubin
+    ELF file   40: libcublasLt.40.sm_100.cubin
+    ELF file   47: libcublasLt.47.sm_100.cubin
+    ELF file   54: libcublasLt.54.sm_100.cubin
+
+SUMMARY: verified_12_gemms=12/12 nvls_sass_ok=True cutlass_1sm_2sm_ok=True fi_cublas_sm100_ok=True -> p1_sass_complete_flag=1

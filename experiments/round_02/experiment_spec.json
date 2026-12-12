@@ -1,0 +1,288 @@
+{
+  "schema_version": 1,
+  "experiment_id": "E002",
+  "direction_id": "d-scout_03-1",
+  "round": 2,
+  "stage": "formal_study",
+  "purpose": "confirmatory",
+  "title": "Round 02 Formal Study: Five-Pillar Causal Dissection, Four-Channel Predictive Modeling (C4-Roofline), and End-to-End 4-GPU TP=4 Mitigation Validation on 4x NVIDIA GB300 (sm_103)",
+  "hypothesis_statement": "On 4x NVIDIA GB300 (sm_103, 152 SMs, 129.25 MB L2, 1400 W GPU / 2900 W Grace+2xGB300 module TDP, NV18 full-mesh), non-SM compute-communication interference is governed by four causally separable mechanisms—(1) directional RX-write HBM3e R/W turnaround & L2 capacity-cliff eviction plus 3-peer CE serialization, (2) bidirectional TDP/DVFS power-budget coupling including 2900 W Grace+2xGB300 module sharing, (3) cold-L2 1-CTA/2-CTA, coscheduling, and dual-die NV-HBI partitioning effects, and (4) NVLS vs CE/SM engine tradeoffs—such that a closed-form four-channel model (C4-Roofline) calibrated strictly on N=8192, K=8192 generalizes out-of-sample to held-out Llama-3-70B, DeepSeek-V3, and Qwen2.5-72B/Qwen3-235B projection shapes (MAPE <= 3.5%, R^2 >= 0.94), and a C4-Roofline-guided user-space runtime (C4-Aware) outperforms Naive-ZeroSM-CE and Unpartitioned-NCCL on end-to-end 4-GPU TP=4 Transformer layers.",
+  "hardware_ground_truth": {
+    "target_host_class": "Any completely idle 4x NVIDIA GB300 tray (e.g., GB300-tray-10 or equivalent idle tray verified with 0 active GPU processes and 0 MiB used before start)",
+    "remote_workspace": "./round_02",
+    "gpu_name": "NVIDIA GB300",
+    "gpu_count": 4,
+    "compute_capability": "10.3",
+    "sm_count": 152,
+    "l2_cache_mb": 129.25,
+    "memory_gib": 276,
+    "power_limit_w": 1400.0,
+    "module_power_limit_w": 2900.0,
+    "interconnect": "NV18 full-mesh across 4 GPUs (GPU0/GPU1 on Grace Socket 0 CPUs 0-71; GPU2/GPU3 on Grace Socket 1 CPUs 72-143)",
+    "cpu_arch": "aarch64",
+    "driver_version": "595.71.05+",
+    "host_cuda_version": "13.2.78",
+    "container_image": "Available cu13 sglang container on chosen tray (e.g., lmsysorg/sglang:v0.5.10.post1-cu130 or nightly-dev-cu13; exact image & package versions logged in p0_preflight_probe.json)",
+    "root_privileges_required": false,
+    "ncu_cupti_policy": "Best-effort optional probe; primary causal proofs rely 100% on user-space CUDA 13.2, NVML, container PyTorch/FlashInfer/CUTLASS/NCCL, and user-space pthreads."
+  },
+  "independent_variables": [
+    "p1a_ce_direction_mode: {CE_0pct, CE_TX_only (~745 GB/s), CE_RX_only (~745 GB/s), CE_Bidir_half (~745 GB/s matched aggregate), CE_Bidir_full (~1430 GB/s matched per-direction)}",
+    "p1a_gemm_workloads: Cold-L2 (N=8192, K=8192, >=512 MB rotated weights) NVFP4 M={64, 256, 1024}, FP8 M={64, 256}, plus Warm-L2 NVFP4 M=256 control",
+    "p1b_l2_cliff_working_set_mb: {64, 96, 112, 120, 128, 136, 144, 160, 192, 224, 256, 512} x {CE_0pct, CE_TX_only, CE_RX_only, CE_Bidir_full}",
+    "p1c_synthetic_burst_rw_variants: 6 kernels matched to ~3.4 TB/s average HBM BW ({steady_rw50, steady_read100, burst50_rw50, burst50_read100, burst25_read100, low_occ_read100}) x {CE_0pct, CE_TX_only, CE_RX_only, CE_Bidir_full}",
+    "p1c_fullmesh_ce_schedules: {1stream_fullmesh, 3stream_unidir_tx, 3stream_unidir_rx, 3stream_bidir, 6stream_bidir_graph, paired_vs_ring_ref}",
+    "p1c_comm_engine_showdown: {ZeroSM_CE_paired, FullMesh_CE_best, SM_P2P_16_32sm, Unpartitioned_NCCL, NVLS_multimem} on {NVFP4_M256, FP8_M256, BF16_M4096} at peak and matched NV18 bandwidth",
+    "p2_dvfs_steady_conditions: CE-only {0%, 25%, 50%, 100%, TX_only, RX_only} + sustained (>=6.5 s primary / >=3.5 s cool sub-TDP control) across {BF16, FP8, NVFP4} x M={256, 1024, 4096} x {iso, CE-25%, CE-50%, CE-100%}",
+    "p2_module_2900w_cpu_load: Grace Socket 0 CPUs 0-71 active threads {0, 72} (pure user-space pthreads FP64/NEON burn, Socket 1 CPUs 72-143 idle as in-trial paired control) under sustained FP8 M=4096 {iso, CE-100%}",
+    "p3_gc_disentanglement: Cold-L2 (>=512 MB rotated weights) CUTLASS 1Sm <1,1,1> vs 2Sm <2,1,1> across K={1024, 8192, 16384} and S_comp={152, 144, 136, 128, 120, 80, 72}; isolated coscheduledSmCount={8, 2} at fixed S_comp={72, 80}; explicitly die-skewed vs die-balanced Green Contexts (from 19x8-SM splits mapped to Probe 0 76+76 die map); Disjoint GC SM-P2P vs Zero-SM CE vs NVLS at matched BW",
+    "p4_heldout_llm_shapes: 5 strictly held-out production LLM projection shapes (Llama-3-70B [8192x28672, 28672x8192], DeepSeek-V3 [7168x18432, 18432x7168], Qwen2.5-72B/Qwen3-235B [8192x29568]) x {BF16, FP8, NVFP4} x M={64, 256, 1024, 4096} (60 held-out operating points)",
+    "p5_tp4_layer_systems: 6 end-to-end 4-GPU TP=4 Transformer Decoder Layer systems ({Sequential, Unpartitioned-NCCL, Static-GreenContext, Naive-ZeroSM-CE, NVLS-Overlap, C4-Aware}) x {BF16, FP8, NVFP4} x M={16, 64, 256, 1024, 4096}, plus per-mechanism ablations (+L2Pin, +PACE-CE, +RegimeDispatch)"
+  ],
+  "controlled_variables": [
+    "All 4 GPUs execute symmetric concurrent workloads simultaneously (except Pillar 2C where Socket-0 CPUs 0-71 burn while Socket-1 CPUs 72-143 stay idle so GPU2+GPU3 serve as simultaneous in-trial control for GPU0+GPU1)",
+    "Zero data leakage in Pillar 4: C4-Roofline parameters are fitted strictly on N=8192, K=8192 calibration data (Pillars 1-3) and frozen with SHA-256 checksum into artifacts/p4_c4_roofline_model.json BEFORE any held-out LLM shape is evaluated; inference on held-out shapes uses ONLY M0_isolated observables and target comm rates",
+    "Cold-L2 weight rotation ring (>=512 MB, >=4x 129.25 MB L2) enforced across Pillar 1A, Pillar 2, Pillar 3A, Pillar 4 held-out shapes, and Pillar 5 TP=4 multi-layer decoder stack",
+    "CUDA Graphs / persistent GPU loops used for all short GEMM and microbenchmark timings; GPU host-launch threads pinned to Socket 1 (CPUs 72-75) during Pillar 2C Socket-0 CPU burn to prevent host-launch starvation",
+    "Exact hardware %smid verification recorded for every Green Context in Pillar 3, and complete cuobjdump -sass verification recorded for ALL (BF16, FP8, NVFP4) x M={64, 256, 1024, 4096} kernels plus NVLS multimem and CUTLASS 1Sm/2Sm kernels",
+    "Compute timed window strictly nested inside steady-state communication window (>=150 ms pre-pad and >=150 ms post-pad); actual concurrent B_TX_ovl and B_RX_ovl measured inside the exact overlap window",
+    "Randomized condition order per seed block across seeds=[0, 1, 2, 3, 4]; 2.0 s cooldown after all high-power M=4096 / Module2900W trials; 1.5 s ramp discard on all >=6.5 s Pillar 2 steady-state trials (final 5.0 s steady-state window)",
+    "Exact mathematical parity (2-microbatch pipelined TP=4 AllReduce semantics) verified via max relative error assertion against Sequential before timing Pillar 5 systems"
+  ],
+  "confounders": [
+    "Aggregate bandwidth vs direction confounding between CE_TX_only (~745 GB/s) and CE_Bidir_full (~1430 GB/s): eliminated by including CE_Bidir_half (~745 GB/s matched aggregate) alongside CE_Bidir_full (matched per-direction)",
+    "Host CPU launch starvation during Pillar 2C 72-thread Socket-0 CPU burn mimicking GPU power throttling: eliminated by pinning host CUDA launcher/NVML threads to idle Socket 1 (CPUs 72-75), using CUDA Graphs, and measuring hardware NVML sm_clock_mhz & power_mw on GPU0+GPU1 vs idle-Socket-1 GPU2+GPU3",
+    "CUDA Driver API cuDevResourceGenerateDesc potentially rejecting multiple CU_DEV_RESOURCE_TYPE_SM resources in one descriptor: handled via explicit API test + deterministic fallback (single-die 8-SM vs cross-die 16-SM Green Contexts + concurrent multi-slice 6x8-SM Die-0 vs 3+3 Die-balanced GCs + SMID-gated 64-SM probe)",
+    "Non-rotated 176 MB weights confounding Channel 3 1-CTA vs 2-CTA scaling via L2/HBM per-SM bandwidth relief: eliminated by >=512 MB rotated weight rings and K={1024, 8192, 16384} sweep",
+    "coscheduledSmCount=2 vs 8 confounding Channel 3 S_comp=72/80 results: eliminated by using cuDevSmResourceSplitByCount flags=0 (out_align=8) vs flags=IGNORE_SM_COSCHEDULING (out_align=2) at identical S_comp={72, 80}",
+    "Data leakage / overfitting in Pillar 4 predictive modeling: eliminated by two-stage calibration/evaluation separation (frozen p4_c4_roofline_model.json trained strictly on N=8192, K=8192; strictly held-out 60 production LLM shape points)",
+    "Unrealistic L2 caching of single-layer weights in Pillar 5 TP=4 evaluation: eliminated by >=512 MB multi-layer weight ring rotation",
+    "Shared-node non-root ncu/CUPTI permission denial (ERR_NVGPUCTRPERM): mitigated by making hardware performance counters best-effort optional while grounding all primary causal proofs in user-space hardware interventions"
+  ],
+  "dependent_variables": [
+    {
+      "name": "Pillar 4 C4-Roofline Out-of-Sample Wall-Clock Slowdown MAPE Across 60 Held-Out LLM Shapes (%)",
+      "metric_key": "c4_heldout_mape_pct"
+    },
+    {
+      "name": "Pillar 4 C4-Roofline Out-of-Sample Wall-Clock Slowdown R^2 Across 60 Held-Out LLM Shapes",
+      "metric_key": "c4_heldout_r2"
+    },
+    {
+      "name": "Pillar 4 C4-Roofline Out-of-Sample Cycle-Normalized Slowdown MAPE Across 60 Held-Out LLM Shapes (%)",
+      "metric_key": "c4_heldout_cycle_mape_pct"
+    },
+    {
+      "name": "Pillar 4 Baseline Linear HBM Roofline (AH1) Out-of-Sample MAPE on 60 Held-Out LLM Shapes (%)",
+      "metric_key": "ah1_heldout_mape_pct"
+    },
+    {
+      "name": "Pillar 4 Baseline Naive Constant-4% Zero-SM Out-of-Sample MAPE on 60 Held-Out LLM Shapes (%)",
+      "metric_key": "naive_const4_heldout_mape_pct"
+    },
+    {
+      "name": "Pillar 4 C4-Roofline MAPE Improvement Over Linear HBM Roofline AH1 (percentage points)",
+      "metric_key": "c4_vs_ah1_mape_improvement_pp"
+    },
+    {
+      "name": "Pillar 1A Directional CE Asymmetry (CE_RX_only minus CE_TX_only Slowdown at Matched ~745 GB/s on Cold-L2 NVFP4 M=256, pp)",
+      "metric_key": "p1_rx_vs_tx_nvfp4_m256_diff_pp"
+    },
+    {
+      "name": "Pillar 1B L2 Capacity-Cliff Max Directional Asymmetry (CE_RX_only minus CE_TX_only Across 112-192 MB Sweep, pp)",
+      "metric_key": "p1_l2_cliff_rx_vs_tx_max_diff_pp"
+    },
+    {
+      "name": "Pillar 1B Exact L2 Capacity-Cliff Inflection Working Set Under CE_0pct vs CE_Bidir_full (MB Shift)",
+      "metric_key": "p1_l2_cliff_knee_shift_mb"
+    },
+    {
+      "name": "Pillar 1C Synthetic Burst/Read-Only Microbenchmark Peak CE-100% Slowdown at ~3.4 TB/s Matched BW (%)",
+      "metric_key": "p1_synth_burst_peak_slowdown_pct"
+    },
+    {
+      "name": "Pillar 1C 3-Peer Full-Mesh CE Best Multi-Stream/Graph Schedule vs 1-Stream Bandwidth Ratio (x)",
+      "metric_key": "p1_fullmesh_best_vs_1stream_ratio"
+    },
+    {
+      "name": "Pillar 1C NVLS Multicast Achieved Bidirectional AllReduce Equivalent Bandwidth per GPU (GB/s)",
+      "metric_key": "p1_nvls_bidir_equiv_gbs"
+    },
+    {
+      "name": "Pillar 1C NVLS vs Zero-SM CE Cycle-Normalized Slowdown Difference on NVFP4 M=256 (pp, negative favors NVLS)",
+      "metric_key": "p1_nvls_vs_ce_nvfp4_m256_diff_pp"
+    },
+    {
+      "name": "Pillar 1C Complete SASS Verification Coverage Flag Across All (BF16/FP8/NVFP4 x M=64..4096) + NVLS + CUTLASS 1Sm/2Sm (1=complete, 0=incomplete)",
+      "metric_key": "p1_sass_complete_flag"
+    },
+    {
+      "name": "Pillar 2A/2B Calibrated NV18 Power-Tax Slope Delta_P_NV18 per Bidirectional TB/s (W / TBps)",
+      "metric_key": "p2_nv18_power_tax_w_per_tbps"
+    },
+    {
+      "name": "Pillar 2B TDP-Clamped Clock-Ratio Law Fit R^2 Across M=4096 Precisions & CE Rates",
+      "metric_key": "p2_clock_law_r2"
+    },
+    {
+      "name": "Pillar 2B Sustained (>=6.5 s) Steady-State DVFS Masking Clock Boost at BF16/FP8 M=256 (%, positive = clock rises under CE)",
+      "metric_key": "p2_m256_steady_dvfs_masking_boost_pct"
+    },
+    {
+      "name": "Pillar 2C 2900 W Module Coupling: Differential SM Clock Droop on Loaded-Socket-0 GPU0/1 Minus Idle-Socket-1 GPU2/3 Under 72-Core CPU Burn (%)",
+      "metric_key": "p2_module_2900w_cpu_gpu_droop_diff_pct"
+    },
+    {
+      "name": "Pillar 3A Cold-L2 (>=512 MB) Rotated-Weight 2-CTA vs 1-CTA Wave-Normalized Excess Divergence at K=8192 (%)",
+      "metric_key": "p3_cold_l2_2cta_vs_1cta_excess_pct"
+    },
+    {
+      "name": "Pillar 3A Isolated coscheduledSmCount=8 vs 2 Throughput Difference on 2-CTA at Fixed S_comp={72, 80} (%)",
+      "metric_key": "p3_cosched8_vs_cosched2_2cta_diff_pct"
+    },
+    {
+      "name": "Pillar 3B Explicitly Die-Skewed vs Die-Balanced Green Context / Multi-Slice Throughput Divergence (%)",
+      "metric_key": "p3_die_skew_vs_balanced_diff_pct"
+    },
+    {
+      "name": "Pillar 3C Disjoint Green Context SM-P2P Minus Zero-SM CE Compute Slowdown at Matched NV18 BW (pp)",
+      "metric_key": "p3_gc_smp2p_vs_ce_diff_pp"
+    },
+    {
+      "name": "Pillar 5A Standalone L2 Persistence Pinning Recovery on L2_192MB Cliff Under CE-100% (% of excess slowdown recovered)",
+      "metric_key": "p5_l2_pin_cliff_recovery_pct"
+    },
+    {
+      "name": "Pillar 5 End-to-End 4-GPU TP=4 Layer Geometric Mean Speedup: C4-Aware Over Unpartitioned-NCCL (x)",
+      "metric_key": "p5_c4aware_vs_nccl_geomean_speedup"
+    },
+    {
+      "name": "Pillar 5 End-to-End 4-GPU TP=4 Layer Geometric Mean Speedup: C4-Aware Over Naive-ZeroSM-CE (x)",
+      "metric_key": "p5_c4aware_vs_naive_ce_geomean_speedup"
+    },
+    {
+      "name": "Pillar 5 End-to-End 4-GPU TP=4 Layer Peak Regime Speedup: C4-Aware Over Naive-ZeroSM-CE (x)",
+      "metric_key": "p5_c4aware_vs_naive_ce_best_speedup"
+    },
+    {
+      "name": "Pillar 5 End-to-End 4-GPU TP=4 Layer Worst-Regime Latency Ratio: Naive-ZeroSM-CE / C4-Aware (x, >=0.98 confirms no regression)",
+      "metric_key": "p5_c4aware_worst_regime_ratio"
+    },
+    {
+      "name": "Pillar 5 End-to-End Excess Overlap Interference Reduction: C4-Aware vs Naive-ZeroSM-CE (%)",
+      "metric_key": "p5_excess_interference_reduction_pct"
+    },
+    {
+      "name": "Minimum Signal-to-IQR Ratio Across Primary Pillar 1-3 Causal Findings",
+      "metric_key": "min_causal_signal_to_iqr"
+    }
+  ],
+  "baselines": [
+    "M0_isolated: Isolated single-workload execution (0% NV18 traffic, 152 SMs, 0 Socket-0 burn threads) per workload, shape, precision, and M",
+    "CE_Bidir_half_matched_agg: Bidirectional CE paced to ~745 GB/s aggregate (~372 TX + ~372 RX) as matched-aggregate-bandwidth control for CE_TX_only and CE_RX_only",
+    "Baseline_Naive_Const4: Constant 4.0% overlap slowdown baseline representing Zero-SM NCCL (arXiv:2611.18075) rule-of-thumb on the 60 held-out LLM shapes",
+    "Baseline_AH1_Linear_HBM: Analytical linear HBM3e byte-sum roofline null s_pred_AH1 = max(0, B_comp_iso / (B_HBM_peak_rw50 - B_NVL_ovl) - 1) on the 60 held-out LLM shapes",
+    "TP4_Sequential: Non-overlapped 4-GPU TP=4 Transformer Decoder Layer baseline",
+    "TP4_Unpartitioned_NCCL: Standard multi-stream torch.distributed NCCL AllReduce overlap baseline",
+    "TP4_Static_GreenContext: Disjoint 136+16 SM CUDA 13.2 Green Context SM-P2P/AllReduce overlap baseline",
+    "TP4_Naive_ZeroSM_CE: Blind 100%-rate paired/ring Copy-Engine overlap baseline (arXiv:2611.18075 paradigm)",
+    "TP4_NVLS_Overlap: Hardware NVLink Switch multicast AllReduce overlap baseline"
+  ],
+  "competing_hypotheses": [
+    {
+      "id": "CH1_Symmetric_Byte_Contention",
+      "statement": "Sub-roofline GEMM contention and the 192 MB L2-cliff collapse depend solely on aggregate CE byte rate (B_TX + B_RX) with symmetric TX-read and RX-write behavior and zero RX L2 capacity-cliff eviction.",
+      "distinct_prediction": "At matched ~745 GB/s aggregate bandwidth, |p1_rx_vs_tx_nvfp4_m256_diff_pp| <= 2.0 pp, |p1_l2_cliff_rx_vs_tx_max_diff_pp| <= 5.0 pp, and p1_l2_cliff_knee_shift_mb <= 4 MB."
+    },
+    {
+      "id": "CH2_Transient_Burst_DVFS_Artifact",
+      "statement": "Round 01's M=256 clock boost (+7.6-8.5%) was a 0.55 s transient thermal/boost artifact that disappears in sustained >=6.5 s steady state, and 72-core Grace Socket-0 CPU load does not couple into GPU0+GPU1 clocks under the 2900 W module limit.",
+      "distinct_prediction": "In sustained >=6.5 s steady-state runs, p2_m256_steady_dvfs_masking_boost_pct <= 1.0% AND p2_module_2900w_cpu_gpu_droop_diff_pct <= 1.0%."
+    },
+    {
+      "id": "CH3_Pure_L2_Relief_No_2CTA_Or_DieSkew",
+      "statement": "Round 01's Channel 3 2-CTA vs 1-CTA divergence was purely an L2-caching artifact of non-rotated 176 MB buffers; cold-L2 (>=512 MB) weight rotation and matched coscheduledSmCount=8 eliminate it, and die-skewed vs die-balanced Green Contexts show <=2.0% divergence.",
+      "distinct_prediction": "p3_cold_l2_2cta_vs_1cta_excess_pct <= 2.0%, |p3_cosched8_vs_cosched2_2cta_diff_pct| <= 1.5%, AND p3_die_skew_vs_balanced_diff_pct <= 2.0%."
+    },
+    {
+      "id": "CH4_Simple_Roofline_Sufficient",
+      "statement": "Single-channel baselines (AH1 Linear HBM Roofline or Naive Constant-4%) match or beat C4-Roofline out-of-sample, or C4-Roofline overfits N=8192, K=8192 and fails to generalize to held-out production LLM shapes.",
+      "distinct_prediction": "c4_heldout_mape_pct > 5.0% OR c4_heldout_r2 < 0.85 OR c4_vs_ah1_mape_improvement_pp < 2.0 pp."
+    },
+    {
+      "id": "CH5_Mitigations_Ineffective_In_EndToEnd_TP4",
+      "statement": "User-space mitigations (L2 pinning, PACE-CE, regime-adaptive dispatch) fail to translate microbenchmark reductions into end-to-end 4-GPU TP=4 Transformer layer improvements over Naive-ZeroSM-CE and Unpartitioned-NCCL.",
+      "distinct_prediction": "p5_c4aware_vs_naive_ce_best_speedup < 1.03x AND p5_c4aware_vs_nccl_geomean_speedup < 1.05x (or p5_c4aware_worst_regime_ratio < 0.98x indicating net regression)."
+    }
+  ],
+  "sampling_protocol": {
+    "seeds": [0, 1, 2, 3, 4],
+    "n_per_seed": 1,
+    "timed_repeats_per_condition": 5,
+    "warmup_iterations": 10,
+    "short_window_min_s": 0.25,
+    "p2_primary_steady_state_duration_s": 6.5,
+    "p2_primary_ramp_discard_s": 1.5,
+    "p2_cool_subtdp_duration_s": 3.5,
+    "p4_p5_m4096_steady_duration_s": 1.5,
+    "p4_p5_m4096_ramp_discard_s": 1.0,
+    "nvml_poll_interval_ms": 10,
+    "trial_order": "randomized_per_seed_block",
+    "high_power_cooldown_s": 2.0,
+    "low_power_cooldown_s": 0.5
+  },
+  "statistical_method": {
+    "type": "paired_nonparametric_bootstrap_and_oos_validation",
+    "detail": "Across 5 independent randomized seed blocks (seeds [0..4]), compute per-condition median, IQR, mean, std, 10,000-resample percentile 95% bootstrap CI, and signal_to_iqr = |median| / max(IQR, 1e-6). For Pillar 4 out-of-sample evaluation across the 60 held-out (shape, precision, M) operating points, define c4_heldout_mape_pct unambiguously as the overlapped-runtime Mean Absolute Percentage Error: MAPE = 100 * mean(|t_ovl_obs - t_ovl_pred| / t_ovl_obs) = 100 * mean(|(1 + s_wall_obs/100) - (1 + s_wall_pred/100)| / (1 + s_wall_obs/100)) (avoiding divide-by-zero when s_wall_obs ~ 0%), and also report slowdown MAE in percentage points mean(|s_wall_obs - s_wall_pred|); compute R^2 = 1 - sum((s_wall_obs - s_wall_pred)^2) / sum((s_wall_obs - mean(s_wall_obs))^2) (identically equal to R^2 on t_ovl/t_iso) and paired bootstrap 95% CI on MAPE improvement (ah1_heldout_mape_pct - c4_heldout_mape_pct) across the 60 held-out points and across the 5 seed blocks. For Pillar 5 TP=4 end-to-end layers, report per-(precision, M) speedup medians + 95% CIs, geometric mean speedup across all 15 (precision, M) cells, peak-regime speedup, worst-regime ratio, and per-mechanism ablation deltas."
+  },
+  "success_criteria": {
+    "metric_key": "c4_heldout_mape_pct",
+    "op": "<=",
+    "value": 3.5
+  },
+  "falsification_criteria": {
+    "metric_key": "c4_heldout_mape_pct",
+    "op": ">",
+    "value": 5.0
+  },
+  "pillar_decision_gates": {
+    "validity_gates": {
+      "sm_count_expected": 152,
+      "nv18_ce_bidir_min_gbs": 1200.0,
+      "p1_sass_complete_flag_expected": 1,
+      "p4_zero_leakage_frozen_model_verified": true,
+      "p5_numerical_parity_verified": true,
+      "min_causal_signal_to_iqr": 3.0
+    },
+    "pillar4_predictive_gate": {
+      "supported_if": "c4_heldout_mape_pct <= 3.5 AND c4_heldout_r2 >= 0.94 AND c4_vs_ah1_mape_improvement_pp >= 3.0",
+      "falsified_if": "c4_heldout_mape_pct > 5.0 OR c4_heldout_r2 < 0.85"
+    },
+    "pillar5_mitigation_gate": {
+      "strong_mitigation_if": "p5_c4aware_vs_nccl_geomean_speedup >= 1.10 AND p5_c4aware_worst_regime_ratio >= 0.98 AND (p5_excess_interference_reduction_pct >= 50.0 OR p5_c4aware_vs_naive_ce_best_speedup >= 1.05)",
+      "honest_partial_or_negative_reporting": "Report exact per-regime gains and any neutral/negative individual mitigation ablations (+L2Pin, +PACE-CE, +RegimeDispatch) without concealing unfavorable regimes."
+    }
+  },
+  "required_artifacts": [
+    "artifacts/p0_preflight_probe.json",
+    "artifacts/p1_directional_ce_and_l2_cliff.json",
+    "artifacts/p1_synthetic_engines_and_fullmesh.json",
+    "artifacts/p1_sass_verification_complete.txt",
+    "artifacts/p2_dvfs_power_and_module2900w.json",
+    "artifacts/p2_nvml_timeseries.csv",
+    "artifacts/p3_green_ctx_disentanglement.json",
+    "artifacts/p4_c4_roofline_model.json",
+    "artifacts/p4_heldout_llm_validation.json",
+    "artifacts/p5_tp4_layer_mitigations.json",
+    "artifacts/formal_summary_metrics.json",
+    "artifacts/execution_log.txt"
+  ],
+  "stopping_rule": "Terminate as supports (ready to graduate to Stage 6 paper writing) if all validity gates pass, c4_heldout_mape_pct <= 3.5, c4_heldout_r2 >= 0.94, and c4_vs_ah1_mape_improvement_pp >= 3.0, with all 5 pillars cleanly completed across seeds [0..4] and honest reporting of all confirmed and refuted sub-mechanisms/mitigations. Terminate as contradicts if all validity gates pass and c4_heldout_mape_pct > 5.0 (or c4_heldout_r2 < 0.85), demonstrating that the four-channel closed-form model fails to generalize out-of-sample. Mark inconclusive if 3.5 < c4_heldout_mape_pct <= 5.0, min_causal_signal_to_iqr < 3.0, or any validity gate fails. Hard-stop if wall-clock exceeds 2700 s or GPU-hours exceed 3.0.",
+  "resource_caps": {
+    "max_runtime_s": 2700,
+    "target_runtime_s": 1950,
+    "max_gpu_hours": 3.0,
+    "gpu_count": 4,
+    "host": "Any idle 4x GB300 tray (e.g., GB300-tray-10)"
+  }
+}

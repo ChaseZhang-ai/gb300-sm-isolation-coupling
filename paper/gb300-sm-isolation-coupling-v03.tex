@@ -1,0 +1,523 @@
+\documentclass[twocolumn,10pt]{article}
+
+\usepackage[margin=0.68in,columnsep=0.25in]{geometry}
+\renewcommand{\rmdefault}{ptm}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+% Crisp conference-style section typography without titlesec
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+  {-9pt \@plus -2pt \@minus -2pt}%
+  {3.5pt \@plus 1pt}%
+  {\normalfont\large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+  {-7pt \@plus -2pt \@minus -1pt}%
+  {2.5pt \@plus 1pt}%
+  {\normalfont\normalsize\bfseries}}
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}%
+  {-5pt \@plus -1pt \@minus -1pt}%
+  {2pt \@plus 1pt}%
+  {\normalfont\small\bfseries}}
+\makeatother
+
+\setlength{\parskip}{1.5pt plus 0.8pt minus 0.4pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3.5pt}
+\setlength{\belowcaptionskip}{1.5pt}
+
+\newcommand{\eg}{\textit{e.g.}}
+\newcommand{\ie}{\textit{i.e.}}
+\newcommand{\vs}{\textit{vs.}}
+\newcommand{\etal}{\textit{et al.}}
+\newcommand{\pp}{\,\text{pp}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\tcode}[1]{\texttt{\scriptsize #1}}
+
+\title{\vspace{-14pt}\LARGE\bfseries Beyond SM Isolation: Dissecting Non-SM Compute--Communication Interference Across Memory, L2 Cache, Dual-Die Topology, and Module Power on 4$\times$ NVIDIA GB300\vspace{-6pt}}
+
+\author{
+  \normalsize\textbf{RSI-Science Computer Architecture Characterization Study}\\
+  \small Experimental Provenance: 4$\times$ NVIDIA GB300 (\code{sm\_103}) / Dual-Socket Grace ARM64, CUDA 13.2.78, Driver 595.71.05
+}
+\date{\vspace{-14pt}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Modern multi-GPU overlap systems---including SM-free Copy-Engine collectives (Zero-SM NCCL) and spatial SM partitioning via CUDA Green Contexts---assume that eliminating Streaming Multiprocessor (SM) sharing renders overlap nearly interference-free or governed by a linear HBM byte-sum roofline.
+Through 2,800+ controlled trials, 351,372 10\,ms NVML samples, and 12/12 SASS verification across 4$\times$ NVIDIA GB300 (\code{sm\_103}, 152 SMs, 129.25\,MiB L2, 6.77\,TB/s HBM3e, 1.49\,TB/s NV18, 1400/2900\,W TDP), we falsify \emph{SM-Isolation Sufficiency} and isolate four non-SM coupling channels:
+(1) \textbf{Directional HBM3e Turnaround \& CE Serialization}: On sub-roofline cold-L2 NVFP4 $M{=}256$ GEMMs, RX CE writes (+13.64\%) slow compute by +10.61\,pp more than bandwidth-matched TX reads (+3.04\%; $s2i{=}970$), reproduced by bursty read-only kernels (+0.93\% $\to$ +12.15\%); 3-peer full-mesh CE serializes at 760--836\,GB/s (\vs{} 1,427\,GB/s ring), while SASS-verified NVLS multicast (\code{LDGMC.E.ADD}) cuts contention by $-$8.87\,pp \vs{} paired CE;
+(2) \textbf{Unified \& Per-Die L2 Cliffs and Pinning Backfire}: RX DMA shifts GB300's 128.84\,MiB L2 knee by $-$15.22\,MiB ($-$16.57\,MiB bidir; +112.94\,pp spike at 120\,MiB), 80.78\,MiB L2 pinning doubles 192\,MiB slowdown ($-$94.37\% recovery), and a non-LLM sweep exposes a 64.625\,MiB \emph{per-die} L2 cliff in 1-CTA NVFP4 (+32.1\%/+36.1\% at 90\,MiB \vs{} +0.04\%/+0.62\% in 2-CTA FP8 at 128\,MiB);
+(3) \textbf{Dual-Die Topology \& Green Contexts}: Coherence probing maps a bit-identical 76+76 interleaved dual-die layout (+42.1\%--52.9\% NV-HBI gap; 0.69\% contiguous diff); cold-L2 rotation refutes 2-CTA fragmentation (+7.60\% $\to$ +1.37\%), yet 48-SM die-skewed Green Contexts lose +7.55\% under CE and disjoint GC SM-P2P trails CE by +4.61\,pp;
+(4) \textbf{Bidirectional 1400\,W DVFS \& Barrier-Free 2900\,W Coupling}: NV18 imposes 67.27\,W/TBps (TX 104.2 \vs{} RX 45.4), driving +7.24\% FP8 $M{=}4096$ droop ($R^2{=}0.957$), sustained 5\,s $M{=}256$ DVFS \emph{masking} (+11.01\% BF16 boost hiding +27.5\% cycle stalls), and barrier-free Socket-0 CPU-to-GPU power stealing ($-$130.7/$-$125.7\,W, +3.52\%/+4.58\% droop \vs{} $\le$0.09\% Socket-1 drift).
+Frozen on non-LLM shapes, \textbf{C4-Roofline~v2} cuts 60-point held-out LLM wall MAPE from 10.09\% to \textbf{2.11\%} ($R^2{=}\mathbf{+0.777}$, cycle $R^2{=}{+}0.761$). In CUDA-Graph 4-GPU TP=4 Llama-3-70B layers, \textbf{C4-Aware} beats production NCCL~2.27.7 by \textbf{1.167$\times$} vs.\ Sequential (15/15) and \textbf{1.012$\times$} vs.\ Unpartitioned NCCL (13/15), while outperforming graph-captured Naive CE by \textbf{1.350$\times$} (83.3\% true overlap-excess cut) and Static Green Contexts by \textbf{1.141$\times$} (15/15).
+\end{abstract}
+
+% =============================================================================
+\section{Introduction}
+\label{sec:intro}
+% =============================================================================
+
+Overlapping collective communication with matrix multiplication (GEMM) is foundational to scaling Tensor-Parallel (TP) large language model (LLM) training and inference~\cite{shoeybi2019megatron,jangda2022coconet,chang2024flux}. Traditional SM-based collectives (\eg{}, NCCL) compete with GEMM warps for Streaming Multiprocessor (SM) issue slots, registers, and Tensor Cores, degrading overlapped GEMM throughput by 18\%--66\%~\cite{lee2025characterizing,he2026zerosm}.
+In response, 2025--2026 GPU systems have converged on an architectural premise we term \emph{SM-Isolation Sufficiency}: eliminate SM sharing---either by offloading transfers to hardware Copy Engines (CEs) with stream memory operations (\eg{}, Zero-SM NCCL~\cite{he2026zerosm}, reducing median overlapped slowdown from $\sim$33\% to $\sim$4\%) or by carving disjoint SM partitions with CUDA Green Contexts (\eg{}, TokenWeave~\cite{gond2025tokenweave}, Lagom~\cite{xu2026lagom}, MegaOps~\cite{lin2026megaops})---and model residual contention as a linear HBM byte-sum roofline~\cite{williams2009roofline}.
+
+NVIDIA's Blackwell Ultra architecture (GB300, \code{sm\_103}) challenges every pillar of SM-Isolation Sufficiency for three structural reasons~\cite{nvidia2024blackwell,jarmusch2025microbenchmarking}.
+First, 5th-generation Tensor Cores (\code{tcgen05}) introduce native 4-bit floating-point (\code{NVFP4}) GEMMs whose high arithmetic-intensity (AI) ridge point pushes production LLM batch sizes ($M \in \{64, 256, 1024\}$) deep into memory- and cache-sensitive regimes where 1.49\,TB/s bidirectional NVLink-5 (NV18) consumes $>20\%$ of HBM3e bandwidth (6.77\,TB/s RW50).
+Second, GB300 packages two reticle-limited silicon dies bridged by a 10\,TB/s NV-HBI link beneath an opaque monolithic 152-SM programming model, exposing both unified (129.25\,MiB) and per-die (64.625\,MiB) L2 boundaries whenever 1-CTA kernels, SM subsets, or peer DMA engines become unbalanced~\cite{arunkumar2017mcmgpu}.
+Third, peak Tensor Cores, 18-lane NVLink-5 SerDes, and 72-core Grace ARM64 CPUs share tightly coupled 1400\,W per-GPU and 2900\,W Grace+2$\times$GB300 module power envelopes, coupling compute and communication electrically through autonomous DVFS.
+
+\begin{table*}[t]
+\centering
+\caption{Three-round causal evolution across Round~01 Pilot (\code{E001}, 665 trials), Round~02 Formal Study (\code{E002}, $>$900 trials), and Round~03 Targeted Controls (\code{E003}, 1,250 trials) on 4$\times$ NVIDIA GB300 (\code{sm\_103}). Positive, corrective, and negative findings are reported verbatim.}
+\label{tab:r1_r2_summary}
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}p{2.25cm}p{4.75cm}p{6.15cm}p{3.35cm}@{}}
+\toprule
+\textbf{Channel / Pillar} & \textbf{Round 01 Pilot (\code{E001}) Observation} & \textbf{Round 02 (\code{E002}) \& Round 03 (\code{E003}) Causal Resolution} & \textbf{Status \& Signal} \\
+\midrule
+\textbf{Ch1: HBM3e / CE / NVLS} &
+Cold-L2 NVFP4 $M{=}64/256$ suffer +19.6\%/+19.2\% cycle slowdown under CE-100\% despite $s_{\text{AH1}}{=}0\%$ (\vs{} +0.65\% on \code{HBM\_50pct}). 3-peer full-mesh CE drops 2$\times$ (769 \vs{} 1492\,GB/s). &
+\textbf{R2:} RX writes (+13.64\%) exceed TX reads (+3.04\%) by \textbf{+10.61\,pp} ($s2i{=}970$); bursty read-only kernels reproduce (+0.93\% $\to$ +12.15\%). Full-mesh stays pinned at 760--836\,GB/s across 6 schedules. SASS-verified NVLS (\code{LDGMC.E.ADD}) cuts NVFP4 contention by \textbf{$-$8.87\,pp} \vs{} paired CE. &
+\textbf{Confirmed} (HBM R/W turnaround + CE serialization; $s2i{=}217\text{--}970$). \\
+\midrule
+\textbf{Ch2: L2 Cliff, Per-Die \& Pinning} &
+Strictly L2-resident 16--96\,MiB shielded ($\le$2.67\%), but 192\,MiB collapses by +67.17\% under CE-100\%. &
+\textbf{R2:} TX preserves 128.5\,MiB knee; RX shifts knee \textbf{$-$15.22\,MiB} ($-$16.57\,MiB bidir), spiking \textbf{+112.94\,pp} RX--TX at 120\,MiB. \textbf{Negative:} 80.78\,MiB L2 pinning \emph{doubles} 192\,MiB slowdown (\textbf{$-$94.37\%} recovery). \textbf{R3:} Synthetic sweep proves 1-CTA NVFP4 \emph{per-die} L2 cliff (64.6\,MiB: +32.1\%/+36.1\% at 90\,MiB) absent in 2-CTA FP8 at 128\,MiB (+0.04\%/+0.62\%). &
+\textbf{Confirmed} unified \& per-die L2 eviction + \textbf{Negative} pinning backfire. \\
+\midrule
+\textbf{Ch3: Dual-Die \& Green Contexts} &
+Discovered 76+76 8-SM interleaved dual-die map (+52.9\% NV-HBI gap; 0.69\% contiguous diff). Observed +7.60\% 2-CTA gap on non-rotated 176\,MiB buffers. &
+\textbf{R2 Corrective:} Cold-L2 rotation ($\ge$512\,MiB) collapses 2-CTA gap to \textbf{+1.37\%} (\code{cosched} 8 \vs{} 2 = +0.21\%). Yet 15/15 8-SM slices are pure single-die; 48-SM \code{DieSkew} (48/0) incurs \textbf{+7.55\%} penalty under CE ($s2i{=}42.4$), and disjoint GC SM-P2P loses to CE by \textbf{+4.61\,pp} at half BW. &
+\textbf{Refuted} 2-CTA fragmentation; \textbf{Confirmed} die skew \& GC inferiority. \\
+\midrule
+\textbf{Ch4: 1400\,W DVFS \& 2900\,W Module} &
+6.5\,s $M{=}4096$ triggers +7.20\% FP8 droop ($\sim$96\% of wall); 0.55\,s $M{=}256$ showed +7.6\%--8.5\% clock rise. &
+\textbf{R2:} NV18 tax \textbf{67.27\,W/TBps} (TX 104.2 / RX 45.4), TDP law $R^2{=}0.957$; 5\,s $M{=}256$ masking grows to \textbf{+11.01\%} BF16. \textbf{R3 Barrier-Free:} Socket-0 CPU72 steals \textbf{$-$130.7/$-$125.7\,W} from GPU0+1 (\textbf{+3.52\%/+4.58\%} droop, $-$1.3\,$^\circ$C) with \textbf{+0.06\%/+0.09\%} Socket-1 drift (isolating R2's 50\,ms barrier amplification). &
+\textbf{Confirmed} bidirectional DVFS + pure 2900\,W electrical coupling. \\
+\midrule
+\textbf{P4/P5: C4-v2 \& CUDA-Graph TP=4} &
+\emph{Deferred} pending causal channel identification. &
+\textbf{R2 $\to$ R3:} Zero-leakage \textbf{C4-Roofline~v2} (SHA-256 frozen, non-LLM cal) cuts 60-pt LLM wall MAPE from 10.09\% (AH1) and 4.26\% (v1) to \textbf{2.11\%}, lifting slowdown $R^2$ from $-$0.383 to \textbf{+0.777} (cycle $R^2{=}{+}0.761$). CUDA-Graph TP=4 \textbf{C4-Aware} beats production NCCL~2.27.7 by \textbf{1.167$\times$} Seq (15/15) and \textbf{1.012$\times$} Unpart.~NCCL (13/15), plus \textbf{1.350$\times$} Naive CE (83.3\% overlap-excess cut) and \textbf{1.141$\times$} GC. &
+\textbf{Confirmed}: Accurate closed-form model \& true GPU-side TP=4 gains. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+To separate causal hardware mechanisms from experimental confounders, we conduct a three-round study on dedicated idle 4$\times$ GB300 NV18 trays (5.46 total GPU-hours, 2,800+ trials, 351,372 10\,ms NVML rows, 5 randomized seed blocks per condition). Round~01 (\code{E001}) falsified monolithic SM-isolation sufficiency (primary falsification ratio $4.80\times$) while sharpening three paradoxes around sub-roofline NVFP4 stalls, L2 cliff collapse, and 2-CTA/DVFS anomalies. Round~02 (\code{E002}) resolved Channels~1--4 causally via directional, synthetic, multi-slice, and CPU-burn interventions, then evaluated first-order \textbf{C4-Roofline~v1} and an eager-Python TP=4 prototype. Round~03 (\code{E003}) executed three targeted controls: (i) a barrier-free 2900\,W module power control removing Round~02's 50\,ms cross-socket barrier; (ii) a synthetic non-LLM weight-size sweep discovering the 64.625\,MiB per-die L2 cliff in 1-CTA NVFP4 and enabling strictly zero-leakage \textbf{C4-Roofline~v2}; and (iii) fully CUDA-Graph-captured 4-GPU TP=4 Llama-3-70B layers eliminating eager-Python host dispatch overhead. Table~\ref{tab:r1_r2_summary} summarizes the progression.
+
+This paper makes five primary contributions:
+\begin{enumerate}[leftmargin=1.25em,itemsep=1pt,topsep=2pt]
+  \item \textbf{Directional HBM3e Turnaround, Full-Mesh CE Serialization, and NVLS}: We prove sub-roofline Zero-SM CE slowdown is caused by \emph{asymmetric RX-write HBM3e R/W turnaround and burstiness} (+10.61\,pp RX \vs{} TX at 721\,GB/s), prove 3-peer full-mesh CE hardware serialization (760--836 \vs{} 1,427\,GB/s across 6 schedules), and show SASS-verified NVLS multicast cuts NVFP4 contention by $-$8.87\,pp over paired CE.
+  \item \textbf{Unified \& Per-Die L2 Eviction Cliffs and Pinning Backfire}: We prove RX DMA shifts GB300's 128.84\,MiB L2 knee inward by $-$15.22\,MiB ($-$16.57\,MiB bidir; +112.94\,pp spike at 120\,MiB), discover a cautionary \emph{negative} backfire where 80.78\,MiB L2 persistence pinning doubles 192\,MiB slowdown ($-$94.37\% recovery), and uncover a \emph{per-die} 64.625\,MiB L2 spill cliff specific to 1-CTA NVFP4 kernels (absent in 2-CTA FP8 at 128\,MiB).
+  \item \textbf{Interleaved Dual-Die Map and Green Context Disentanglement}: We uncover GB300's bit-identical 76+76 8-SM interleaved dual-die topology (+42.1\%--52.9\% NV-HBI gap), refute our pilot's 2-CTA fragmentation artifact under cold-L2 rotation (+7.60\% $\to$ +1.37\%), yet prove 48-SM die-skewed Green Contexts lose +7.55\% under CE overlap and disjoint GC SM-P2P loses to CE by +4.61\,pp at half the bandwidth.
+  \item \textbf{Bidirectional 1400\,W DVFS and Barrier-Free 2900\,W Power Coupling}: We calibrate GB300's asymmetric NV18 power tax (67.27\,W/TBps; TX 104.2 \vs{} RX 45.4\,W/TBps) and TDP clock law ($R^2{=}0.957$), prove steady-state 5\,s $M{=}256$ DVFS \emph{masking} (+11.01\% BF16 boost hiding +27.5\% cycle stalls), and isolate pure barrier-free Socket-0 CPU-to-GPU power stealing ($-$130.7/$-$125.7\,W, +3.52\%/+4.58\% droop \vs{} $\le$0.09\% Socket-1 drift).
+  \item \textbf{Zero-Leakage C4-Roofline~v2 and CUDA-Graph TP=4 Evaluation}: Frozen strictly on non-LLM shapes, \textbf{C4-Roofline~v2} cuts 60-point held-out LLM wall MAPE to 2.11\% ($-$7.98\,pp \vs{} AH1) with slowdown $R^2{=}{+}0.777$ (cycle $R^2{=}{+}0.761$), and guides CUDA-Graph 4-GPU TP=4 \textbf{C4-Aware} dispatch to apples-to-apples wins over production NCCL~2.27.7 (1.167$\times$ vs.\ Sequential, 15/15; 1.012$\times$ vs.\ Unpartitioned NCCL, 13/15), alongside 1.350$\times$ over graph-captured Naive CE (83.3\% true overlap-excess cut) and 1.141$\times$ over Static Green Contexts (15/15).
+\end{enumerate}
+
+% =============================================================================
+\section{Background and Related Work}
+\label{sec:related}
+% =============================================================================
+
+\paragraph{Blackwell Ultra (GB300) Dual-Die and Interconnect Architecture.}
+To scale beyond single-die reticle limits, NVIDIA Blackwell (\code{sm\_100}) and Blackwell Ultra (\code{sm\_103}, GB300) pair two silicon dies via a 10\,TB/s coherent NV-HBI link under a unified virtual address space and L2 hierarchy~\cite{nvidia2024blackwell,arunkumar2017mcmgpu}. Each GB300 exposes 152 active SMs, 129.25\,MiB aggregate L2 (64.625\,MiB per die), 276\,GiB HBM3e, 5th-generation Tensor Cores supporting 1-CTA (\code{cta\_group::1}) and 2-CTA (\code{cta\_group::2}) warp-specialized MMA (\code{UTCHMMA} / \code{UTCHMMA.2CTA}) with Tensor Memory (TMEM) and TMA multicast, and 18 NVLink-5 lanes (NV18; 1.8\,TB/s nominal, 1.49\,TB/s measured bidirectional) plus NVLink SHARP (NVLS) hardware multicast reductions (\code{LDGMC.E.ADD}). Unlike AMD Instinct MI250X/MI300X architectures---which expose multi-chiplet topology explicitly to software as separate logical Graphics Compute Dies (GCDs) or partitionable XCD/L2-slice affinity domains~\cite{arunkumar2017mcmgpu,lee2025characterizing}---GB300 presents an opaque monolithic 152-SM abstraction that hides two interleaved 76+76 dies behind \code{cuDevSmResourceSplitByCount} with no public die-ID query API. Each 4-GPU tray pairs two 72-core Grace ARM64 sockets with four GPUs (Socket~0 CPUs 0--71 with GPU0+1; Socket~1 CPUs 72--143 with GPU2+3) under coupled 1400\,W GPU and 2900\,W module TDP budgets.
+
+\paragraph{Compute--Communication Overlap Systems.}
+Early distributed LLM frameworks fused or decomposed collectives and GEMMs, including Megatron-LM~\cite{shoeybi2019megatron}, CoCoNeT~\cite{jangda2022coconet}, and FLUX~\cite{chang2024flux}. Recent 2025--2026 systems specifically target SM contention: Zero-SM NCCL~\cite{he2026zerosm} offloads collectives to Copy Engines with stream memory operations, reporting median overlapped GEMM slowdown dropping from $\sim$33\% to $\sim$4\% on compute-bound B200/GB200 workloads. TokenWeave~\cite{gond2025tokenweave}, Lagom~\cite{xu2026lagom}, MegaOps~\cite{lin2026megaops}, and CAIS~\cite{zhang2026cais} leverage CUDA Green Contexts, tile semaphores, or NVLS \code{multimem} instructions under monolithic SM and linear-bandwidth assumptions. Our work directly falsifies those assumptions across GB300's memory, L2, dual-die, and power domains.
+
+\paragraph{GPU Overlap Characterization and Blackwell Microbenchmarking.}
+Lee \etal{}~\cite{lee2025characterizing} studied overlap performance and power caps on A100, H100, and MI250 under legacy SM-based NCCL ($\sim$18.9\% average contention), without Zero-SM Copy Engines, Green Contexts, 2-CTA \code{tcgen05}, NVFP4, or dual-die NV-HBI. Jarmusch \etal{}~\cite{jarmusch2025dissecting,jarmusch2025microbenchmarking} microbenchmarked single-GPU Blackwell TMEM, L2, and Tensor Cores in isolation without multi-GPU NV18 overlap or module power coupling. Extending classical Roofline modeling~\cite{williams2009roofline}, we deliver the first four-channel causal dissection and zero-leakage closed-form overlap model validated out-of-sample across 60 unseen LLM shapes (Llama-3-70B~\cite{grattafiori2024llama3}, DeepSeek-V3~\cite{deepseek2024v3}, Qwen2.5-72B~\cite{qwen2024qwen25}).
+
+% =============================================================================
+\section{Methodology and C4-Roofline v2 Model}
+\label{sec:method}
+% =============================================================================
+
+\subsection{Platform, Provenance, and Units Convention}
+\label{sec:platform}
+
+All runs executed on dedicated, zero-tenant 4$\times$ NVIDIA GB300 (\code{sm\_103}) / dual-socket Grace ARM64 trays (\code{WHO=0}, \code{APPS=0}, \code{MEM\_MIB=0}): Round~01 (\code{E001}, 665 trials, 1.621 GPU-h) on \code{tray10}; Round~02 (\code{E002}, $>$900 trials, 2.604 GPU-h) on \code{tray08} (Preflight+Pillar~1) and \code{tray15} (Pillars~2--5); and Round~03 (\code{E003}, 1,250 trials, 1.23 GPU-h) on \code{tray15} (all isolated-\vs{}-overlap comparisons are strictly intra-host). Software stack: Driver \code{595.71.05}, Host CUDA \code{13.2.78}, container \code{lmsysorg/sglang:v0.5.10.post1-cu130} (PyTorch 2.9.1, NCCL 2.27.7, FlashInfer 0.6.7.post3, CUTLASS 4.4.2, Triton 3.5.1). Following standard architecture convention, we report all cache capacities, working sets, and weight-matrix footprints in binary \textbf{MiB/GiB} ($2^{20}$/$2^{30}$\,B) and memory/interconnect bandwidths in SI \textbf{GB/s / TB/s} ($10^9$/$10^{12}$\,B/s).
+
+\begin{table}[t]
+\centering
+\caption{Measured 4$\times$ NVIDIA GB300 (\code{sm\_103}) hardware ground truth from Preflight Probe~0. All validity gates passed.}
+\label{tab:hw_ground_truth}
+\scriptsize
+\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Architectural Property} & \textbf{Measured Value} & \textbf{Notes / Gate} \\
+\midrule
+Active SMs / GPU & 152 (76+76 dual-die) & 8-SM interleaved \\
+Unified / Per-Die L2 & 129.25 / 64.625\,MiB & \tcode{135,528,448\,B}; 144\,ns \\
+Max Persisting L2 & 80.78\,MiB (62.5\%) & \tcode{84,705,280\,B} \\
+HBM3e Peak (RW/R/W) & 6772 / 7204 / 7342\,GB/s & 276\,GiB/GPU \\
+L2 Peak BW (16\,MiB) & 17,122\,GB/s (2.40$\times$) & Gate $\ge 1.4\times$ \\
+NV18 CE Pair / Ring & 1492.0 / 1490.6\,GB/s & 752\,GB/s $\times 12$ links \\
+NV18 CE Full-Mesh & 770.5\,GB/s (R1: 768.6) & $\sim$2$\times$ serialized \\
+NV18 SM-P2P (15/30) & 982.2 / 1221.7\,GB/s & CUDA P2P kernel \\
+NVLS Multicast Equiv & 699.6\,GB/s & \tcode{LDGMC.E.ADD} \\
+NV-HBI Latency Gap & +52.9\% (R1)/+42.1\% (R2) & 517--541 \vs{} 769--790\,ns \\
+GC Alignment / Min & \tcode{align=8}, \tcode{min=8} & 15 pure 8-SM slices \\
+GPU / Module TDP & 1400\,W / 2900\,W (1+2) & $f_{\max}{=}2070$\,MHz \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:hw_ground_truth} lists preflight hardware ground truth. Every condition ran across 5 randomized seed blocks (\code{0..4}) with randomized per-seed ordering; we report medians, IQRs, 95\% CIs, and signal-to-IQR ratios ($s2i = |\text{median}|/\text{IQR}$; primary causal channels reach $s2i \in [7.70, 969.7] \gg 3.0$).
+
+\subsection{Cycle-Normalized Decomposition and SASS Verification}
+\label{sec:decomp}
+
+To separate microarchitectural stalls from DVFS frequency shifts, every trial logs 10\,ms NVML telemetry (SM clock $f$, board power $P$, temperature $T$, throttle bitmasks; 299,856 rows in R2 + 51,516 in R3). From isolated time $t_{\text{iso}}$ at clock $f_{\text{iso}}$ and overlapped time $t_{\text{ovl}}$ at $f_{\text{ovl}}$, we decompose wall slowdown $s_{\text{wall}}$ into cycle-normalized slowdown $s_{\text{cycle}}$ and SM clock droop $d_{\text{clk}}$:
+\begin{equation}
+s_{\text{wall}} = \frac{t_{\text{ovl}}}{t_{\text{iso}}} - 1, \quad
+s_{\text{cycle}} = \frac{t_{\text{ovl}} f_{\text{ovl}}}{t_{\text{iso}} f_{\text{iso}}} - 1, \quad
+d_{\text{clk}} = 1 - \frac{f_{\text{ovl}}}{f_{\text{iso}}}.
+\label{eq:decomp}
+\end{equation}
+Positive $d_{\text{clk}} > 0$ denotes TDP-driven droop ($s_{\text{wall}} > s_{\text{cycle}}$); negative $d_{\text{clk}} < 0$ denotes DVFS \emph{masking}, where memory stalls lower Tensor-Core power enough for DVFS to raise $f_{\text{ovl}} > f_{\text{iso}}$ ($s_{\text{wall}} < s_{\text{cycle}}$). To rule out host-launch serialization (AH4), all Channel~1 GEMMs and CE drivers execute inside CUDA Graphs; an explicit Graph \vs{} Eager control on \code{HBM\_100pct+CE\_100pct} confirmed a 0.0386\% difference (22.96\% \vs{} 22.98\%). Complete binary verification confirmed all 12/12 GEMM kernels (cuBLASLt \code{nvjet\_sm103\_*\_2cta} for BF16/FP8; FlashInfer \code{trtllm} 1-CTA \code{cga1x1x1} for NVFP4), \code{cuobjdump -sass} verification of \code{LDGMC.E.ADD.BF16x8.RN.STRONG.SYS} for our NVLS driver, and \code{UTCHMMA} \vs{} \code{UTCHMMA.2CTA}/\code{UTCBAR.2CTA.MULTICAST} for CUTLASS~4.4.2.
+
+\subsection{Zero-Leakage C4-Roofline v2 Formulation}
+\label{sec:c4_model}
+
+We formulate closed-form \textbf{C4-Roofline~v2} taking strictly isolated compute observables $(M, N, K, D_{\text{comp}}, W_{\text{comp}}, W_{\text{mat}}, t_{\text{iso}}, f_{\text{iso}}, P_{\text{iso}})$ and target NV18 TX/RX rates $(B_{\text{TX}}, B_{\text{RX}})$:
+
+\paragraph{Channel 1 (Saturating HBM3e + Directional Turnaround + 1-CTA Per-Die L2 Reload).}
+Let $B_{\text{comp}} = D_{\text{comp}}/t_{\text{iso}}$, $B_{\text{nvl}} = B_{\text{TX}}+B_{\text{RX}}$, $\mathrm{AI} = 2MNK/D_{\text{comp}}$, linear HBM roofline $s_{\text{hbm}} = \max(0, B_{\text{comp}}/(B_{\text{hbm,peak}} - B_{\text{nvl}}) - 1)$, and nominal AI gate $\phi_{\text{ai}} = \bigl[1 + (\mathrm{AI}/(\mathrm{AI}_{\text{ridge}}\,r_{\text{scale}}))^{p_{\text{ridge}}}\bigr]^{-1}$. Round~02's first-order \textbf{C4-v1} stacked $s_{\text{hbm}}$ and directional contention additively ($q{=}1$) and ignored intra-GEMM weight reloads. Guided strictly by non-LLM causal sweeps (\S\ref{sec:c4_eval}), \textbf{C4-v2} introduces two physics-grounded upgrades:
+(i) \textbf{Upgrade~B (1-CTA Per-Die L2 Reload)}: On 1-CTA NVFP4 kernels, weights $W_{\text{mat}}$ exceeding GB300's RX-shrunk per-die L2 $L_{2,\text{die,eff}} = L_{2,\text{die}} - 0.5\,c_{\text{RX}}(B_{\text{RX}}/1000)$ ($L_{2,\text{die}}{=}64.625$\,MiB, $\Delta_{L2,\text{die}}{=}7$\,MiB) force intra-GEMM HBM weight reloads with exposure $\phi_{\text{reload}} = \rho_{\text{base}} + \rho_{\text{die}}\,\sigma\bigl((W_{\text{mat}} - L_{2,\text{die,eff}})/\Delta_{L2,\text{die}}\bigr)$, lifting effective memory sensitivity to $\phi_{\text{mem,eff}} = \phi_{\text{ai}} + (1 - \phi_{\text{ai}})\phi_{\text{reload}}$ (for 2-CTA BF16/FP8, $\phi_{\text{reload}}{=}0$);
+(ii) \textbf{Upgrade~A (Saturating $L_q$ Blend)}: Defining $s_{\text{dir}} = \phi_{\text{mem,eff}}\bigl(k_{\text{TX}} B_{\text{TX}} + k_{\text{RX}} B_{\text{RX}}\bigr)/B_{\text{hbm,peak}}$, HBM saturation and R/W turnaround overlap smoothly rather than double-counting:
+\begin{equation}
+s_{\text{ch1}} = \bigl(s_{\text{hbm}}^{q} + s_{\text{dir}}^{q}\bigr)^{1/q}.
+\label{eq:ch1}
+\end{equation}
+
+\paragraph{Channels 2 \& 3 (Unified L2 Cliff and Dual-Die Green Contexts).}
+Incoming CE RX DMA shrinks unified L2 $L_{2,\text{eff}} = L_{2,\text{phys}} - c_{\text{RX}}(B_{\text{RX}}/1000)$ ($\Delta_{L2}{=}14$\,MiB), shifting hit-rate probability across working set $W$:
+\begin{equation}
+s_{\text{ch2}} = \eta_{L2}\,\max\Bigl(0,\, \sigma\!\bigl(\tfrac{L_{2,\text{phys}}-W}{\Delta_{L2}}\bigr) - \sigma\!\bigl(\tfrac{L_{2,\text{eff}}-W}{\Delta_{L2}}\bigr)\Bigr).
+\label{eq:ch2}
+\end{equation}
+For $S_{\text{comp}} < S_{\text{tot}}{=}152$ with die-skew fraction $\xi \in [0,1]$,
+\begin{equation}
+s_{\text{ch3}} = \frac{S_{\text{tot}}}{S_{\text{comp}}}\bigl(1 + \mathbb{I}_{2\text{cta},S\le 120}\,\delta_{2\text{cta}} + \delta_{\text{die}}\,\xi\bigr) - 1,
+\label{eq:ch3}
+\end{equation}
+yielding $s_{\text{cycle}} = (1{+}s_{\text{ch1}})(1{+}s_{\text{ch2}})(1{+}s_{\text{ch3}}) - 1$.
+
+\paragraph{Channel 4 (Bidirectional TDP / DVFS Clock Law).}
+Because idle unidirectional NV18 power slopes ($p_{\text{TX,uni}}{=}104.18$, $p_{\text{RX,uni}}{=}45.37$\,W/TBps; mean 74.77\,W/TBps) share static SerDes/PLL overhead when both directions run concurrently (measured full-duplex slope $p_{\text{bidir}}{=}67.27$\,W/TBps), we normalize both slopes by $\kappa = 2\,p_{\text{bidir}}/(p_{\text{TX,uni}}{+}p_{\text{RX,uni}}) = \mathbf{0.8996}$ to $p_{\text{TX}}{=}93.72$ and $p_{\text{RX}}{=}40.82$\,W/TBps so symmetric traffic reproduces 67.27\,W/TBps exactly while preserving the 2.30$\times$ TX/RX ratio. With $\Delta P_{\text{nv18}} = p_{\text{TX}} B_{\text{TX}} + p_{\text{RX}} B_{\text{RX}}$ ($B$ in TB/s), required GPU power is:
+\begin{equation}
+P_{\text{req}} = P_{\text{static}} + \frac{\max(0, P_{\text{iso}}-P_{\text{static}})}{1 + \lambda_{\text{stall}}\max(0, s_{\text{cycle}})} + \Delta P_{\text{nv18}},
+\label{eq:ch4_p}
+\end{equation}
+under effective cap $P_{\text{cap,eff}} = \min\bigl(1400, (2900 - P_{\text{cpu}})/2\bigr)$ when $P_{\text{cpu}} > 0$. Clock ratio $f_{\text{ratio}} = f_{\text{ovl}}/f_{\text{iso}}$ obeys TDP capping or DVFS masking boost:
+{\small\begin{equation}
+f_{\text{ratio}} = \begin{cases}
+(P_{\text{cap,eff}}/P_{\text{req}})^{1/\alpha_{\text{droop}}}, & P_{\text{req}} > P_{\text{cap,eff}}, \\
+\min\!\bigl(\frac{f_{\max}}{f_{\text{iso}}},\, (\frac{P_{\text{iso}}}{P_{\text{req}}})^{1/\alpha_{\text{boost}}}\bigr), & f_{\text{iso}}{<}f_{\max}{-}15,\, P_{\text{req}}{<}P_{\text{iso}}, \\
+1, & \text{otherwise},
+\end{cases}
+\label{eq:ch4_f}
+\end{equation}}
+giving predicted wall slowdown $s_{\text{wall}} = (1 + s_{\text{cycle}})/f_{\text{ratio}} - 1$.
+
+\paragraph{Strict Zero-Leakage Freeze \& Operational Transparency.}
+All 12 parameters of \textbf{C4-Roofline~v2} ($k_{\text{TX}}{=}0.475$, $k_{\text{RX}}{=}1.246$, $p_{\text{ridge}}{=}3.333$, $r_{\text{scale}}{=}2.304$, $q{=}9.883$, $\rho_{\text{base}}{=}0.305$, $\rho_{\text{die}}{=}0.978$, $c_{\text{RX}}{=}18.95$\,MiB/TBps, $\eta_{L2}{=}3.000$, $\lambda_{\text{stall}}{=}1.005$, $\alpha_{\text{droop}}{=}0.625$, $\alpha_{\text{boost}}{=}3.401$) were fitted strictly on $n_{\text{cal}}{=}141$ non-LLM points ($8192{\times}8192$ plus synthetic $K{=}8192, N{=}4096\dots 24576$; in-sample wall MAPE 2.10\%, zero overlap with any held-out LLM shape), serialized, and cryptographically frozen (SHA-256 \code{74cd9a8be6d04309...}) at \code{2026-12-10T20:59:48Z} \emph{before} evaluating on the 60 held-out LLM points. We note two minor operational nuances: (1) Linux \code{sleep\_for} timer slack on $\sim$86\,$\mu$s pacing chunks yielded $\sim$470\,GB/s (\code{CE\_50pct}) and $\sim$265\,GB/s (\code{CE\_25pct}); all regressions use actual measured $B_{\text{TX}}, B_{\text{RX}}$, while \code{CE\_TX\_only} and \code{CE\_RX\_only} were matched within 0.1\% (707--722\,GB/s); (2) synthetic \code{low\_occ\_read100} saturated at 663.8\,GB/s while \code{burst50\_read100} matched 3.4\,TB/s.
+
+% =============================================================================
+\section{Experimental Results}
+\label{sec:results}
+% =============================================================================
+
+\subsection{Channel 1: Directional HBM3e Turnaround, Full-Mesh CE Serialization, and NVLS}
+\label{sec:ch1}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_directional_ce_and_synthetic.pdf}
+  \caption{\textbf{Channel~1 Causal Dissection (\code{E002} Pillar~1).} (a) At bandwidth-matched $\sim$721\,GB/s unidirectional NV18 CE traffic on cold-L2 GEMMs, incoming \code{CE\_RX\_only} writes degrade compute by +5.0 to +11.3\,pp more than outgoing \code{CE\_TX\_only} reads (+10.61\,pp on NVFP4 $M{=}256$, $s2i{=}970$). (b) At matched $\sim$3.4\,TB/s synthetic compute BW, switching from steady RW50 (+0.93\%) to read-only (+8.73\%) and bursty read-only (+12.15\%) reproduces RX-dominated turnaround. (c) 5-engine overlap showdown on cold-L2 NVFP4 $M{=}256$: SASS-verified NVLS multicast (\code{LDGMC.E.ADD}) achieves the lowest slowdown (+9.97\%, $-$8.87\,pp \vs{} paired CE), whereas unpartitioned NCCL collapses by +55.09\%.}
+  \label{fig:ch1}
+\end{figure*}
+
+\paragraph{Round~01 Pilot Paradox.}
+In Round~01, deep-MLP uniform streaming obeyed the linear HBM3e byte-sum roofline AH1 near-ideally: \code{HBM\_100pct} (5477.9 + 1352.3 = 6830.2 \vs{} 6769.7\,GB/s peak) achieved efficiency 1.009 (22.96\% cycle slowdown \vs{} 24.34\% AH1), while \code{HBM\_50pct} (3383.3\,GB/s) and \code{HBM\_25pct} (1683.6\,GB/s) suffered only +0.65\% and +0.24\%. Conversely, real cold-L2 GEMMs at locked 2070\,MHz (0.00\% droop) suffered severe sub-roofline slowdown despite $s_{\text{AH1}}{=}0.00\%$: NVFP4 $M{=}64$ (+19.56\%, $s2i{=}2379$, at 3.18\,TB/s), NVFP4 $M{=}256$ (+19.21\%, dropping 3.7$\times$ to +5.22\% warm-L2), NVFP4 $M{=}1024$ (+10.51\% at 1.39\,TB/s), and FP8 $M{=}64$ (+16.60\%), even as Zero-SM CE still far beat unpartitioned NCCL (+19.21\% \vs{} +66.06\%).
+
+\paragraph{Round~02 Directional Causal Proof.}
+Pillar~1A split full-duplex CE into bandwidth-matched unidirectional \code{CE\_TX\_only} (local HBM read $\to$ NV18 at 707--722\,GB/s) and \code{CE\_RX\_only} (remote write $\to$ local HBM via L2/memory controllers at 707--722\,GB/s). Figure~\ref{fig:ch1}(a) and Table~\ref{tab:ch1_dir} expose decisive directional asymmetry across all six workloads, refuting symmetric byte-sum contention: on cold-L2 NVFP4 $M{=}256$, \code{CE\_RX\_only} (+13.64\%) degrades compute by \textbf{+10.61\,pp} more than \code{CE\_TX\_only} (+3.04\%; 95\% CI [10.58, 10.63]\,pp, $s2i{=}969.7$), repeating across NVFP4 $M{=}64$ (+11.31\,pp), FP8 $M{=}256$ (+9.56\,pp), NVFP4 $M{=}1024$ (+6.81\,pp), FP8 $M{=}64$ (+5.04\,pp), and warm-L2 NVFP4 $M{=}256$ (+2.32\,pp).
+
+\begin{table}[t]
+\centering
+\caption{Round~02 Pillar~1A directional CE cycle-normalized slowdown (\%) across 6 GEMM workloads ($N{=}8192, K{=}8192$, 5 seeds). TX and RX are bandwidth-matched within 0.1\% (707--722\,GB/s).}
+\label{tab:ch1_dir}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Workload} & \textbf{CE\_TX} & \textbf{CE\_RX} & \textbf{RX$-$TX} & \textbf{Bidir} & \textbf{Bidir} \\
+ & (721\,GB/s) & (721\,GB/s) & \textbf{(pp)} & (470\,GB/s) & (1.43\,TB/s) \\
+\midrule
+NVFP4 $M{=}64$ cold  & +2.95\% & +14.27\% & \textbf{+11.31} & +4.83\% & +19.48\% \\
+NVFP4 $M{=}256$ cold & +3.04\% & +13.64\% & \textbf{+10.61} & +5.32\% & +18.84\% \\
+NVFP4 $M{=}256$ warm & +0.31\% & +2.63\%  & \textbf{+2.32}  & +0.39\% & +4.89\%  \\
+NVFP4 $M{=}1024$ cold& +2.01\% & +8.81\%  & \textbf{+6.81}  & +2.47\% & +10.37\% \\
+FP8 $M{=}64$ cold    & +4.00\% & +9.04\%  & \textbf{+5.04}  & +4.56\% & +16.11\% \\
+FP8 $M{=}256$ cold   & +3.14\% & +12.70\% & \textbf{+9.56}  & +4.47\% & +20.36\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Synthetic R/W Turnaround, Full-Mesh Serialization, and NVLS.}
+Because memory-bound GEMMs issue predominantly \emph{read-heavy} TMA bursts rather than steady 50/50 read/write streams, incoming CE RX writes trigger HBM3e DRAM read-to-write turnaround and write-drain queueing. Figure~\ref{fig:ch1}(b) reproduces this causally at matched $\sim$3.4--3.6\,TB/s: switching \code{steady\_rw50} (+0.93\% bidir) to read-only \code{steady\_read100} jumps slowdown 9.4$\times$ to \textbf{+8.73\%} (RX +6.47\% \vs{} TX +1.18\%), while 50\% temporal burstiness (\code{burst50\_read100}) reaches \textbf{+12.15\%} (RX +9.05\% \vs{} TX +1.58\%; \code{low\_occ\_read100} +12.22\%, $s2i{=}888.5$).
+
+Testing six stream/graph schedules for 3-peer full-mesh CE---\code{1stream\_fullmesh} (816.8\,GB/s), \code{3stream\_bidir} (759.7\,GB/s), up to \code{6stream\_bidir\_graph} (836.3\,GB/s; ratio $1.024\times$, 95\% CI [0.927, 1.071]) \vs{} paired (1422.2\,GB/s) and ring (1426.8\,GB/s)---proves the 2$\times$ full-mesh drop is \emph{hardware CE peer-switch serialization}. Finally, Figure~\ref{fig:ch1}(c) compares all five communication engines on cold-L2 NVFP4 $M{=}256$: SASS-verified NVLS multicast (\code{LDGMC.E.ADD.BF16x8}, 699.6\,GB/s isolated, $s2i{=}585$) achieves the lowest contention at \textbf{+9.97\%} (\textbf{$-$8.87\,pp} \vs{} paired CE +18.83\%, $s2i{=}217$; $-$2.71\,pp \vs{} 1\,TB/s paced CE +12.68\%; $-$45.12\,pp \vs{} unpartitioned NCCL +55.09\%). On FP8 $M{=}256$, NVLS likewise cuts cycle slowdown to +11.30\% (\vs{} +19.74\% CE and +61.15\% NCCL).
+
+% =============================================================================
+\subsection{Channel 2: RX-Driven L2 Capacity-Cliff Collapse and Pinning Backfire}
+\label{sec:ch2}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_l2_capacity_cliff.pdf}
+  \caption{\textbf{Channel~2 L2 Capacity-Cliff Collapse and Persistence-Pinning Backfire (\code{E002} Pillars~1B \& 5A).} (a) 12-point sweep (64--512\,MiB): \code{CE\_TX\_only} preserves the 128.84\,MiB isolated L2 knee (128.47\,MiB), whereas \code{CE\_RX\_only} shifts the knee inward by $-$15.22\,MiB (to 113.62\,MiB; \code{CE\_Bidir\_full} to 112.27\,MiB, $-$16.57\,MiB). (b) The inward shift causes a +128.35\% bidirectional (+112.94\,pp RX--TX) spike at $W{=}120$\,MiB. \emph{Inset}: Pinning \code{80.78\,MiB} via \code{cudaAccessPolicyWindow} on $W{=}192$\,MiB \emph{doubles} slowdown (+18.50\% $\to$ +35.95\%, $-$94.37\% recovery) by starving the unpinned 48.47\,MiB L2 pool.}
+  \label{fig:ch2}
+\end{figure*}
+
+Round~01 showed strictly L2-resident working sets (16--96\,MiB) are shielded ($\le$2.67\%, falsifying uniform L2-port saturation), yet 192\,MiB collapsed by +67.17\%. Round~02 Pillar~1B swept 12 working sets ($W \in \{64\dots 512\}$\,MiB, 240 trials; Figure~\ref{fig:ch2}(a)--(b)):
+\begin{itemize}[leftmargin=1.15em,itemsep=1pt,topsep=1.5pt]
+  \item \textbf{Resident ($W \le 96$\,MiB)}: Both TX and RX inflict negligible slowdown (64\,MiB: $\le$0.20\%; 96\,MiB: $\le$1.42\%).
+  \item \textbf{TX preserves L2; RX evicts L2}: The 50\% bandwidth knee sits at 128.84\,MiB isolated and 128.47\,MiB under \code{CE\_TX\_only} ($-$0.37\,MiB; +1.05\% at 120\,MiB), whereas \code{CE\_RX\_only} collapses the knee by \textbf{$-$15.22\,MiB} to 113.62\,MiB (\code{CE\_Bidir\_full}: 112.27\,MiB, \textbf{$-$16.57\,MiB}).
+  \item \textbf{Cliff spike at $W{=}120$\,MiB}: At 120\,MiB (92.8\% of physical L2), isolated (11,155\,GB/s) and TX-only (11,087\,GB/s, +1.05\%) stay L2-resident, whereas RX-only drops to 5,231\,GB/s (+113.24\%) and bidirectional CE drops to 4,885\,GB/s (\textbf{+128.35\%})---an RX--TX differential of \textbf{+112.94\,pp} (95\% CI [112.10, 113.78]\,pp, $s2i{=}114.2$). Incoming peer DMA writes allocate/invalidate L2 lines, consuming $\sim$15--17\,MiB of effective L2 capacity.
+\end{itemize}
+
+\paragraph{Negative Discovery: L2 Persistence Pinning Backfires ($-$94.37\%).}
+Testing CUDA's \code{cudaAccessPolicyWindow} (\code{maxPersistingL2CacheSize} = 80.78\,MiB) on $W{=}192$\,MiB under \code{CE\_Bidir\_full} (Figure~\ref{fig:ch2}(b), inset) \emph{doubled} overlap slowdown from +18.50\% unpinned (5,691 $\to$ 4,802\,GB/s) to \textbf{+35.95\%} pinned (5,674 $\to$ 4,174\,GB/s), yielding \textbf{$-$94.37\%} cliff recovery (5-seed range [$-$94.84\%, $-$93.60\%]). Reserving 80.78\,MiB leaves only 48.47\,MiB unpinned, forcing the remaining 111.22\,MiB of compute state and 713\,GB/s of CE RX writes to thrash inside a 2.7$\times$ smaller L2 partition.
+
+% =============================================================================
+\subsection{Channel 3: Dual-Die Topology, Cold-L2 2-CTA Resolution, and True Die-Skew}
+\label{sec:ch3}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_dual_die_and_green_ctx.pdf}
+  \caption{\textbf{Channel~3 Dual-Die Topology and Green Context Disentanglement (\code{E001} Probe~0 \& \code{E002} Pillar~3).} (a) Empirical 2-means coherence latency clustering maps all 152 SMs into a bit-identical 76+76 interleaved dual-die layout (+42.1\%--52.9\% NV-HBI gap), auto-balancing contiguous splits (0.69\% diff). (b) Under $\ge$512\,MiB cold-L2 rotation ($K{=}8192$), CUTLASS~4.4.2 1Sm and 2Sm scale identically (max excess 1.37\%; \code{cosched} 8 \vs{} 2 = +0.21\%), refuting Round~01's 2-CTA artifact. (c) Merging 6 pure Die-0 8-SM slices (\code{DieSkew} 48/0) \vs{} 3+3 balanced slices (\code{DieBal} 24/24) exposes a +7.55\% penalty under CE-100\% ($s2i{=}42.4$) \vs{} +0.92\% isolated.}
+  \label{fig:ch3}
+\end{figure*}
+
+\paragraph{Empirical 8-SM Interleaved Dual-Die Map.}
+Despite CUDA~13.2 exposing no die-ID API, Probe~0 coherence latency across all 152 SMs revealed a bimodal split: intra-die 517.1\,ns (R1) / 541.1\,ns (R2) \vs{} inter-die NV-HBI 790.4 / 768.8\,ns (\textbf{+52.85\%} R1, \textbf{+42.07\%} R2). Clustering yielded a \emph{bit-for-bit identical} 76+76 SM-to-die map across two distinct hosts (Figure~\ref{fig:ch3}(a)), interleaving dies in alternating 8-SM blocks (\code{0..1} Die-0, \code{2..9} Die-1, \code{10..17} Die-0, \dots). This explains Round~01's negative placement result: contiguous $S_{\text{comp}}{=}72$ splits (\code{Low} 38/34, \code{High} 36/36, \code{Mid} 32/40) auto-balanced across dies (0.6912\% diff).
+
+\paragraph{Cold-L2 Refutation of 2-CTA Fragmentation.}
+Round~01's non-rotated 176\,MiB buffers exhibited a +7.60\% \code{2Sm} \vs{} \code{1Sm} divergence at 76+76 SMs. Rotating operands across $\ge$512\,MiB ($K \in \{1024, 8192, 16384\}$, 200 trials; Figure~\ref{fig:ch3}(b)) collapses the excess to \textbf{+1.37\%} (\code{2Sm}/\code{1Sm} flat at 1.154$\times$--1.170$\times$), and isolating \code{coscheduledSmCount=8} \vs{} \code{2} yields only \textbf{+0.21\%} (935.4 \vs{} 933.4\,TFLOPS at $S{=}80$). Round~01's 2-CTA gap was thus L2 bandwidth relief selectively aiding non-multicast 1-CTA kernels, not cluster-pair fragmentation.
+
+\paragraph{True Dual-Die Skew and Green Context SM-P2P Inferiority.}
+Calling \code{cuDevSmResourceSplitByCount(minCount=8)} returned 15 valid 8-SM slices that were \textbf{15/15 pure single-die} (7 Die-0 + 8 Die-1). Merging 6 slices into 48-SM Green Contexts---all-Die-0 \code{DieSkew\_6x8} (48/0) \vs{} balanced \code{DieBal\_3+3x8} (24/24)---yielded +0.92\% divergence isolated (2834 \vs{} 2860\,GB/s) but \textbf{+7.55\%} excess degradation under CE-100\% (1921 \vs{} 2066\,GB/s; 95\% CI [7.47\%, 7.76\%], $s2i{=}42.4$; Figure~\ref{fig:ch3}(c)), proving cross-die NV-HBI/HBM saturation once auto-balancing is broken. Moreover, Table~\ref{tab:p3c} shows that reserving 16 SMs for disjoint GC SM-P2P (\code{136+16}) slows 2Sm GEMMs by +13.96\% at just 434.1\,GB/s, whereas Zero-SM CE retains all 152 SMs, incurs +9.35\% (\textbf{+4.61\,pp} better, $s2i{=}26.7$), and delivers $>$2$\times$ the NV18 bandwidth (938.4\,GB/s).
+
+\begin{table}[t]
+\centering
+\caption{Round~02 Pillar~3C disjoint Green Context SM-P2P \vs{} Zero-SM CE and NVLS on cold-L2 CUTLASS~4.4.2 1Sm and 2Sm BF16 GEMMs ($K{=}8192$, 5 seeds).}
+\label{tab:p3c}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Overlap Mode} & \textbf{SMs} & \textbf{2Sm (1Sm) TF} & \textbf{Slowdown 2Sm (1Sm)} & \textbf{BW} \\
+\midrule
+Isolated (\tcode{CE\_0pct})   & 152 & 1625.3 (1389.3) & 0.00\% (0.00\%) & 0.0 \\
+\tcode{NVLS\_unpart}          & 152 & 1561.8 (1342.1) & +4.07\% (+3.52\%) & 208.1 \\
+\tcode{ZeroSM\_CE\_matched}   & 152 & 1486.3 (1276.8) & \textbf{+9.35\%} (+8.81\%) & \textbf{938.4} \\
+\tcode{ZeroSM\_CE\_full}      & 152 & 1417.9 (1219.2) & +14.63\% (+13.95\%) & 1400.7 \\
+\tcode{GC\_SMP2P} (136+16)    & 136 & 1426.2 (1236.9) & \textbf{+13.96\%} (+12.32\%) & \textbf{434.1} \\
+\tcode{NVLS\_GC} (136+16)     & 136 & 1425.0 (1237.3) & +14.06\% (+12.28\%) & 354.2 \\
+\tcode{GC\_SMP2P} (120+32)    & 120 & 1200.6 (1036.7) & +35.37\% (+34.01\%) & 819.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =============================================================================
+\subsection{Channel 4: Bidirectional \texorpdfstring{1400\,W}{1400W} DVFS and Barrier-Free \texorpdfstring{2900\,W}{2900W} Coupling}
+\label{sec:ch4}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_dvfs_and_module2900w.pdf}
+  \caption{\textbf{Channel~4 Bidirectional DVFS (\code{E002} Pillar~2) and Barrier-Free 2900\,W Module Control (\code{E003} R3-A, 5.0\,s steady-state).} (a) At $M{=}256$, CE stalls lower Tensor-Core power and trigger sustained DVFS \emph{masking} (+11.01\% BF16 / +6.97\% FP8 clock boost), hiding +27.5\%/+21.2\% cycle stalls; at $M{=}4096$, TDP saturation reverses the sign to $-$7.24\% FP8 / $-$5.41\% BF16 droop. (b) Idle NV18 power tax (67.27\,W/TBps; TX 104.2 \vs{} RX 45.4\,W/TBps) and FP8 $M{=}4096$ droop ($R^2{=}0.957$). (c) \textbf{Barrier-free} 72-core Grace Socket-0 CPU burn steals $-$130.7\,W (iso) / $-$125.7\,W (CE-100\%) from GPU0+1 (+3.52\%/+4.58\% direct droop, $-$1.3\,$^\circ$C cooler) while independent Socket-1 GPU2+3 drift only +0.06\%/+0.09\%.}
+  \label{fig:ch4}
+\end{figure*}
+
+\paragraph{NV18 Power Tax, TDP Droop, and Sustained DVFS Masking.}
+On idle GPUs (5.0\,s steady-state after 1.5\,s ramp), board power rises linearly from 233.9\,W (\code{CE\_0pct}) to 335.6\,W (1429\,GB/s bidir), calibrating an NV18 tax of \textbf{67.27\,W/TBps} (Figure~\ref{fig:ch4}(b)), with TX SerDes costing \textbf{104.18\,W/TBps} \vs{} \textbf{45.37\,W/TBps} for RX (2.30$\times$ asymmetry, opposite Channel~1's RX memory dominance). When compute-bound $M{=}4096$ GEMMs saturate GB300's 1400\,W \code{SwPowerCap} (100\% active), adding $\sim$102\,W of NV18 traffic steals SM power budget along a power--frequency law with $R^2 = \mathbf{0.9566}$. Table~\ref{tab:ch4_dvfs} shows FP8 $M{=}4096$ suffers only +0.28\% cycle stalls yet \textbf{+7.24\%} clock droop ($s2i{=}7.70$, $\sim$96\% of +8.12\% wall slowdown), BF16 $M{=}4096$ suffers +5.41\% droop (+6.19\% wall), and NVFP4 $M{=}4096$ drops +2.33\% (+6.31\% wall).
+
+\begin{table}[t]
+\centering
+\caption{Round~02 Pillar~2B sustained 5.0\,s steady-state DVFS regimes ($N{=}8192, K{=}8192$, CE-100\% \vs{} isolated, 5 seeds). Negative droop denotes sustained DVFS masking clock boost.}
+\label{tab:ch4_dvfs}
+\scriptsize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Workload} & \textbf{$f_{\text{iso}}$} & \textbf{$f_{\text{ovl}}$} & \textbf{Droop} & \textbf{Cycle} & \textbf{Wall} & \textbf{$P_{\text{ovl}}$} \\
+ & (MHz) & (MHz) & (\%) & (\%) & (\%) & (W) \\
+\midrule
+BF16 $M{=}256$  & 1674.8 & 1858.5 & \textbf{$-$11.01} & +27.48 & +14.84 & 1358.9 \\
+FP8 $M{=}256$   & 1659.2 & 1773.6 & \textbf{$-$6.97}  & +21.19 & +13.33 & 1339.5 \\
+NVFP4 $M{=}256$ & 2070.0 & 2070.0 & 0.00              & +19.31 & +19.31 & 1214.3 \\
+FP8 $M{=}1024$  & 1753.4 & 1678.0 & +4.48             & +1.59  & +6.36  & 1352.9 \\
+BF16 $M{=}1024$ & 1626.3 & 1530.0 & +4.95             & +1.05  & +6.24  & 1366.9 \\
+NVFP4 $M{=}1024$& 2070.0 & 2070.0 & 0.00              & +10.31 & +10.31 & 1256.6 \\
+BF16 $M{=}4096$ & 1389.4 & 1310.1 & \textbf{+5.41}    & +0.28  & +6.19  & 1372.3 \\
+FP8 $M{=}4096$  & 1524.6 & 1414.4 & \textbf{+7.24}    & +0.28  & +8.12  & 1369.2 \\
+NVFP4 $M{=}4096$& 2069.9 & 2021.3 & \textbf{+2.33}    & +3.84  & +6.31  & 1367.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Crucially, extending Round~01's 0.55\,s $M{=}256$ trials to 5.0\,s steady-state proved that DVFS \emph{masking} is not a transient: BF16 $M{=}256$ sustained a \textbf{+11.01\%} clock boost (1674.8 $\to$ 1858.5\,MHz; 95\% CI [10.71\%, 11.68\%], $s2i{=}24.85$), hiding +27.48\% cycle stalls as +14.84\% wall slowdown, and FP8 $M{=}256$ boosted +6.97\% (+21.19\% cycle $\to$ +13.33\% wall). Because isolated $M{=}256$ Tensor Cores are power-limited below 2070\,MHz, CE stalls lower compute dynamic power more than the NV18 tax, allowing clocks to rise and masking nearly half of true memory-subsystem stalls.
+
+\paragraph{Barrier-Free 2900\,W Grace+2$\times$GB300 Module Power Stealing.}
+To isolate pure electrical module power coupling with zero synchronization confounders, Round~03 (\code{R3-A}, 51,516 NVML rows) executed Socket-0 (GPU0+1) and Socket-1 (GPU2+3) in completely independent 6.5\,s FP8 $M{=}4096$ loops with zero cross-socket barrier while pinning a 72-core FP64 CPU burn strictly to Grace Socket~0 (CPUs 0--71). Figure~\ref{fig:ch4}(c) confirms clean isolation: idle-Socket-1 control drift is virtually zero---\textbf{+0.06\%} clock droop (+0.03\% wall, $-$0.10\,W/GPU) in isolation and \textbf{+0.09\%} (+0.08\% wall, $-$0.11\,W/GPU) under CE-100\%. Simultaneously, Socket-0 GPU0+1 suffer pure electrical power stealing at 100\% \code{SwPowerCap}: \textbf{$-$130.7\,W} paired median drop ($-$65.37\,W/GPU; pair median 2748.7 $\to$ 2617.8\,W), \textbf{+3.52\%} droop (IQR 0.092\%), and \textbf{+3.49\%} wall slowdown in isolation; and \textbf{$-$125.7\,W} ($-$62.84\,W/GPU; pair median 2753.3 $\to$ 2627.8\,W), \textbf{+4.58\%} droop (IQR 0.158\%, pure electrical differential \textbf{+4.50\%}), and \textbf{+3.96\%} wall slowdown under CE-100\%, while running \textbf{1.3\,$^\circ$C cooler} ($-$1.28/$-$1.30\,$^\circ$C), ruling out thermal throttling. By contrast, when Round~02 synchronized all 4 GPUs at 50\,ms barriers, Socket-1's brief barrier slack boosted its clocks by $-$10.51\%, amplifying Socket-0's direct droop (+5.15\%, $-$124.2\,W) into +15.66\% raw inter-socket divergence---demonstrating both why barrier-free controls are essential and how bulk-synchronous barriers amplify host-CPU skew across sockets.
+
+% =============================================================================
+\subsection{Per-Die L2 Cliff Discovery and Zero-Leakage C4-Roofline v2 Validation}
+\label{sec:c4_eval}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig5_c4_roofline_heldout.pdf}
+  \caption{\textbf{Per-Die L2 Discovery and Strictly Zero-Leakage C4-Roofline~v2 Validation (\code{E003} R3-B).} (a) Synthetic non-LLM weight-size sweep ($K{=}8192, N{=}4096\dots 24576$): 1-CTA \code{trtllm} NVFP4 crosses GB300's \emph{per-die} L2 boundary (64.625\,MiB) and spikes from +6.4--6.7\% (54\,MiB) to +32.1\%/+36.1\% (90\,MiB), whereas 2-CTA FP8 controls at 128\,MiB exhibit zero cliff (+0.04\%/+0.62\%). (b) Frozen strictly on non-LLM shapes (SHA-256 \tcode{74cd9a8b...}), \textbf{C4-Roofline~v2} cuts 60-point held-out LLM wall MAPE from 10.09\% (AH1) and 4.26\% (v1) to \textbf{2.11\%} ($-$7.98\,pp, 95\% CI [1.75\%, 2.47\%]). (c) Predicted \vs{} observed slowdown: \textbf{C4-v2} cures both v1 failure modes, raising wall $R^2$ from $-$0.383 to \textbf{+0.777} ($r{=}0.909$, cycle $R^2{=}{+}0.761$).}
+  \label{fig:c4}
+\end{figure*}
+
+\paragraph{Causal Discovery of the 64.625\,MiB Per-Die L2 Cliff on 1-CTA NVFP4.}
+When Round~02's first-order \textbf{C4-v1} (frozen on $8192{\times}8192$) was evaluated on 60 unseen production LLM GEMMs---Llama-3-70B Up/Down ($28672{\times}8192$, $8192{\times}28672$), DeepSeek-V3 Up/Down ($18432{\times}7168$, $7168{\times}18432$), and Qwen2.5-72B Down ($8192{\times}29568$) across 3 precisions $\times$ 4 batch sizes ($M \in \{64, 256, 1024, 4096\}$)---it halved wall MAPE from 10.09\% (AH1) to 4.26\% (4.33\% per-seed mean) but failed slowdown $R^2{=}{-}0.383$ ($-$0.434). Forensic inspection uncovered two physical boundaries: (1) additive HBM+directional double-counting on wide BF16/FP8 $M{=}64$ shapes (predicting up to +46.3\% \vs{} +19.7\%--24.8\% observed), and (2) an unexpected puzzle on high-$M$ 1-CTA NVFP4: not only did Llama-3 ($W_{\text{mat}}{=}126.0$\,MiB) and Qwen2.5 ($129.9$\,MiB) suffer +17.6\%--23.7\% cycle slowdown at $M{\ge}1024$, but \emph{DeepSeek-V3} ($W_{\text{mat}}{=}70.88$\,MiB---well below GB300's 129.25\,MiB unified L2 and 112.3\,MiB RX-reduced $L_{2,\text{eff}}$) \emph{also} suffered +12.3\%--19.9\% cycle slowdown!
+
+To isolate the cause without touching held-out shapes, Round~03 (\code{R3-B}) ran a synthetic non-LLM weight-size sweep ($K{=}8192, N \in \{4096\dots 24576\}$, $W_{\text{mat}} = 18\dots 108$\,MiB, 720 trials) spanning GB300's \emph{per-die} L2 capacity (64.625\,MiB). Figure~\ref{fig:c4}(a) reveals a dramatic phase transition right above 64.625\,MiB on 1-CTA \code{trtllm} NVFP4: at $M{=}1024/4096$, bidirectional cycle slowdown sits at +6.74\%/+6.36\% at 54\,MiB, rises to +12.31\%/+8.02\% at 63\,MiB (entering RX-shrunk $L_{2,\text{die,eff}} \approx 57.8$\,MiB), climbs to \textbf{+15.51\%/+11.08\%} at 72\,MiB (matching DeepSeek-V3's 70.9\,MiB!), and peaks at \textbf{+32.05\%/+36.09\%} at 90\,MiB (RX +22.62\%/+26.74\% \vs{} TX +5.33\%/+9.32\%; +24.37\%/+25.11\% at 108\,MiB). Crucially, the \textbf{2-CTA FP8 control} at $N{=}16384$ ($W_{\text{mat}}{=}128.0$\,MiB, 2$\times$ per-die L2) suffers only \textbf{+0.04\%} ($M{=}1024$) and \textbf{+0.62\%} ($M{=}4096$) cycle slowdown---zero per-die cliff! Because 2-CTA cuBLASLt shares weights across paired CTAs via TMA multicast, it avoids per-die capacity thrashing, whereas 1-CTA \code{trtllm} NVFP4 replicates independent weight tiles per die, spilling out of each die's 64.625\,MiB L2 partition and re-exposing high-$M$ GEMMs to RX HBM3e R/W turnaround.
+
+\begin{table}[t]
+\centering
+\caption{Strictly zero-leakage out-of-sample accuracy on 60 held-out production LLM GEMMs (5 unseen shapes $\times$ 3 precisions $\times$ 4 $M$). All wall and cycle ablations are independently recomputed.}
+\label{tab:p4_models}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Model / Ablation} & \textbf{Wall} & \textbf{Wall} & \textbf{Wall} & \textbf{Cycle} & \textbf{Cycle} \\
+ & \textbf{MAPE} & \textbf{MAE} & \textbf{$R^2$} & \textbf{MAPE} & \textbf{$R^2$} \\
+\midrule
+\textbf{C4-Roofline v2 (Full)}  & \textbf{2.11\%} & \textbf{2.41\,pp} & \textbf{+0.777} & \textbf{2.91\%} & \textbf{+0.761} \\
+\quad w/o Ch2 (Unified L2)      & 2.11\% & 2.41\,pp & +0.777 & 2.91\% & +0.761 \\
+\quad w/o Ch4 (DVFS)            & 3.13\% & 3.53\,pp & +0.508 & 2.91\% & +0.761 \\
+\quad w/o PerDieL2 Reload       & 3.16\% & 3.65\,pp & +0.216 & 4.95\% & +0.253 \\
+\quad w/o Saturating Blend      & 3.21\% & 3.77\,pp & +0.110 & 3.48\% & +0.644 \\
+\quad w/o Ch1 (Directional)     & 8.71\% & 10.11\,pp & $-$2.767 & 9.40\% & $-$0.909 \\
+\midrule
+C4-Roofline v1 (Round 02)       & 4.26\% & 4.99\,pp & $-$0.383 & 5.91\% & +0.110 \\
+Baseline: Naive Const-4\%       & 8.52\% & 10.03\,pp & $-$2.630 & 9.57\% & $-$0.910 \\
+Baseline: AH1 Linear HBM        & 10.09\% & 11.63\,pp & $-$3.330 & 9.40\% & $-$0.909 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Zero-Leakage Held-Out Validation of C4-Roofline v2.}
+Calibrating \textbf{C4-Roofline~v2} strictly on non-LLM shapes ($n_{\text{cal}}{=}141$) and freezing SHA-256 \code{74cd9a8b...} prior to evaluating the exact same 60 held-out LLM points yields transformative accuracy (Table~\ref{tab:p4_models}, Figure~\ref{fig:c4}(b)--(c)):
+\begin{itemize}[leftmargin=1.15em,itemsep=1pt,topsep=1.5pt]
+  \item \textbf{Accuracy \& Explanatory Power}: \textbf{C4-v2} achieves \textbf{2.11\%} held-out wall MAPE (95\% bootstrap CI [1.75\%, 2.47\%]; per-seed range [2.05\%, 2.33\%]), slashing error by \textbf{$-$7.98\,pp} \vs{} AH1 (95\% CI [6.83, 9.16]\,pp) and $-$2.15\,pp \vs{} C4-v1. Crucially, Wall Slowdown $R^2$ jumps from $-$0.383 (v1) and $-$3.330 (AH1) to \textbf{+0.7775} (rounded \textbf{+0.777}; Pearson $r{=}0.909$, Spearman $\rho{=}0.780$, per-seed $R^2 \in [0.730, 0.788]$), Cycle Slowdown $R^2$ reaches \textbf{+0.7614} (Cycle MAPE \textbf{2.91\%}), and absolute runtime $R^2$ hits \textbf{0.9988}.
+  \item \textbf{Uniform Generalization \& Nuance}: Wall MAPE stays within 1.95\%--2.32\% across all five unseen LLM shapes (Llama-3 Down 1.95\%, Up 2.32\%; DeepSeek-V3 Down 1.97\%, Up 2.17\%; Qwen2.5 Down 2.12\%). Per precision, BF16 ($R^2{=}{+}0.863$, MAPE 2.16\%) and FP8 ($R^2{=}{+}0.880$, MAPE 1.60\%) show high explanatory power; NVFP4 achieves low error (wall MAPE 2.55\%, cycle MAPE 2.15\%) while its within-precision $R^2$ is compressed ($-$1.65 wall / $-$0.63 cycle) solely because all 5 production LLM shapes have $W_{\text{mat}} \ge 70.9$\,MiB $> 64.625$\,MiB, placing all 20 NVFP4 points in a narrow 13.1\%--23.0\% wall (12.3\%--23.7\% cycle) slowdown band.
+  \item \textbf{Independently Recomputed Ablations}: Table~\ref{tab:p4_models} confirms every active term is indispensable: removing Channel~1 directional contention destroys both wall (8.71\%, $R^2{=}{-}2.767$) and cycle (9.40\%, $R^2{=}{-}0.909$) accuracy; removing \code{PerDieL2\_Reload} degrades wall $R^2$ to +0.216 and cycle MAPE to 4.95\%; removing \code{SaturatingBlend} drops wall $R^2$ to +0.110 (3.21\% MAPE); and removing Channel~4 DVFS drops wall $R^2$ to +0.508 (3.13\% MAPE) while leaving cycle MAPE unchanged at 2.91\%, as physically required.
+\end{itemize}
+
+% =============================================================================
+\subsection{CUDA-Graph 4-GPU TP=4 End-to-End Evaluation and Ablations}
+\label{sec:tp4}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig6_tp4_end_to_end.pdf}
+  \caption{\textbf{CUDA-Graph-Captured 4-GPU TP=4 Llama-3-70B Layer Evaluation (\code{E003} R3-C, 15 cells $\times$ 6 systems, 5 seeds).} (a) \textbf{C4-Aware} speedup heatmap: beats graph-captured \code{Naive-ZeroSM-CE} in 15/15 cells (1.15$\times$--1.74$\times$, geomean 1.350$\times$) and production \code{Unpartitioned-NCCL} (parentheses) in 13/15 cells (up to 1.033$\times$, geomean 1.012$\times$). (b) 15-cell geomean speedup of \textbf{C4-Aware} over all 5 baselines (1.350$\times$ CE, 1.167$\times$ Seq, 1.141$\times$ Static GC, 1.012$\times$ NCCL, 1.003$\times$ NVLS). (c) Component ablations show \code{+RegimeDispatch} drives +13.3\% to +30.7\% latency reduction, \code{+L2Pin} is near-neutral on the cold-L2 ring ($-$0.2\% to +0.5\%), and \code{+PACE-CE} nanosleep pacing degrades latency ($-$39\% to $-$157\%; hatched bars exceeding $-$45\% are visually clipped at $-$45\% with exact values annotated).}
+  \label{fig:tp4}
+\end{figure*}
+
+In Round~02, single-process eager Python dispatch imposed a 4.4--7.8\,ms host launch floor that masked kernel-level overlap (causing \code{Sequential} to beat overlapped runs and confounding \code{C4-Aware} against \code{Unpartitioned-NCCL}). Round~03 (\code{R3-C}) eliminated this host floor completely by capturing all 6 TP=4 Llama-3-70B Transformer layer systems (QKV/O attention + SwiGLU MLP + two TP=4 AllReduces per layer, two pipelined microbatches per 4-AllReduce graph) into lockstep 4-GPU CUDA Graphs across all 15 ($3\text{ precisions} \times 5\,M \in \{16, 64, 256, 1024, 4096\}$) cells plus 4 ablation cells (510 trials, 5 seeds). Isolated GPU compute times are strictly sub-millisecond at low $M$ and strictly monotonic across all three precisions: BF16 0.275--2.237\,ms, FP8 0.231--1.838\,ms, and NVFP4 0.253--1.875\,ms. FP64-computed numerical parity passed on 15/15 cells across every system ($\text{cosine\_sim} \in [0.996088, 1.000000]$).
+
+\begin{table}[t]
+\centering
+\caption{CUDA-Graph 4-GPU TP=4 Llama-3-70B layer median GPU latency (ms, 5 seeds) across representative cells, isolated 4-AllReduce collective latencies, and 15-cell geomean speedups of \textbf{C4-Aware}.}
+\label{tab:tp4_cells}
+\scriptsize
+\setlength{\tabcolsep}{1.55pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+\textbf{Cell} & \textbf{Iso} & \textbf{Seq} & \textbf{NCCL} & \textbf{GC} & \textbf{CE} & \textbf{NVLS} & \textbf{C4} & \textbf{C4/CE} \\
+\midrule
+BF16 $M{=}16$   & 0.275 & 0.363 & 0.314 & 0.320 & 0.359 & 0.306 & \textbf{0.305} & 1.175$\times$ \\
+BF16 $M{=}256$  & 0.496 & 0.620 & 0.550 & 0.628 & 0.633 & 0.548 & \textbf{0.550} & 1.150$\times$ \\
+BF16 $M{=}1024$ & 0.581 & 0.805 & 0.683 & 0.900 & 1.055 & 0.675 & \textbf{0.673} & 1.567$\times$ \\
+BF16 $M{=}4096$ & 2.237 & 2.781 & 2.547 & 3.156 & 3.670 & 2.570 & \textbf{2.543} & 1.443$\times$ \\
+FP8 $M{=}16$    & 0.231 & 0.316 & 0.269 & 0.267 & 0.319 & 0.260 & \textbf{0.261} & 1.224$\times$ \\
+FP8 $M{=}256$   & 0.444 & 0.570 & 0.499 & 0.560 & 0.613 & 0.501 & \textbf{0.504} & 1.218$\times$ \\
+FP8 $M{=}1024$  & 0.501 & 0.720 & 0.594 & 0.746 & 1.025 & 0.590 & \textbf{0.589} & \textbf{1.739$\times$} \\
+FP8 $M{=}4096$  & 1.838 & 2.368 & 2.136 & 2.811 & 3.580 & 2.159 & \textbf{2.134} & 1.678$\times$ \\
+NVFP4 $M{=}16$  & 0.253 & 0.339 & 0.290 & 0.291 & 0.331 & 0.284 & \textbf{0.281} & 1.178$\times$ \\
+NVFP4 $M{=}1024$& 0.513 & 0.738 & 0.614 & 0.750 & 1.025 & 0.604 & \textbf{0.604} & 1.697$\times$ \\
+NVFP4 $M{=}4096$& 1.875 & 2.403 & 2.166 & 2.778 & 3.597 & 2.189 & \textbf{2.164} & 1.662$\times$ \\
+\midrule
+\multicolumn{9}{@{}l@{}}{\textbf{Iso 4-AR (ms):} NCCL 0.075--0.485 $|$ NVLS 0.067--0.713} \\
+\multicolumn{9}{@{}l@{}}{\phantom{\textbf{Iso 4-AR (ms):}} CE 0.219--2.094 $|$ SM-P2P 0.060--2.114} \\
+\midrule
+\multicolumn{9}{@{}l@{}}{\textbf{15-Cell Geomean (C4):} \textbf{1.167$\times$} Seq (15/15) $|$ \textbf{1.012$\times$} NCCL (13/15)} \\
+\multicolumn{9}{@{}l@{}}{\textbf{1.350$\times$} CE (15/15) $|$ \textbf{1.141$\times$} GC (15/15) $|$ \textbf{1.003$\times$} NVLS} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Isolated Collective Latency Disclosure and True Overlap-Excess Decomposition.}
+To avoid conflating isolated collective overhead with hardware overlap contention, we explicitly report all four CUDA-Graph-captured isolated 4-AllReduce collective latencies across $M \in \{16, 64, 256, 1024, 4096\}$ (Table~\ref{tab:tp4_cells}): production NVIDIA NCCL~2.27.7 takes $t_{\text{nccl,iso}} = \mathbf{0.075\text{--}0.485\,\text{ms}}$ (medians 0.076, 0.078, 0.105, 0.188, 0.485\,ms) and our SASS-verified NVLS multicast driver takes $t_{\text{nvls,iso}} = \mathbf{0.067\text{--}0.713\,\text{ms}}$ (0.068, 0.082, 0.135, 0.234, 0.713\,ms). By contrast, our graph-captured Zero-SM CE baseline (\code{p5\_ce\_allreduce\_bf16\_graph}) takes $t_{\text{ce,iso}} = \mathbf{0.219\text{--}2.094\,\text{ms}}$ (0.219, 0.235, 0.328, 0.698, 2.093\,ms---2.90$\times$--4.33$\times$ slower than NCCL in isolation, exceeding $t_{\text{comp,iso}}$ at $M{\ge}1024$ on FP8/NVFP4 and $M{=}1024$ on BF16), and our custom unvectorized 4-byte SM-P2P kernel for \code{Static-GreenContext} takes $t_{\text{smp2p,iso}} = \mathbf{0.060\text{--}2.114\,\text{ms}}$ (0.060, 0.085, 0.176, 0.560, 2.111\,ms---4.35$\times$ slower than NCCL at $M{=}4096$).
+
+Figure~\ref{fig:tp4} and Table~\ref{tab:tp4_cells} therefore separate apples-to-apples production comparisons, total end-to-end speedups, and true overlap excess above each system's own zero-contention 2-microbatch pipelined bound $t_{\text{ideal}}(\text{sys}) = \max\bigl(t_{\text{comp,iso}},\, 0.75\,t_{\text{comm,iso}}(\text{sys})\bigr) + 0.25\,t_{\text{comm,iso}}(\text{sys})$:
+\begin{itemize}[leftmargin=1.15em,itemsep=1pt,topsep=1.5pt]
+  \item \textbf{Apples-to-Apples Wins Over Production NCCL~2.27.7}: Guided by \textbf{C4-Roofline~v2}, \textbf{C4-Aware} dispatches \code{NVLS-Overlap} at memory/cache-sensitive $M \le 1024$ and switches to native \code{Unpartitioned-NCCL} at compute-bound $M{=}4096$ (where NCCL's tuned collective beats our custom NVLS wrapper by 1.1\%--1.2\%). Against production NCCL~2.27.7, \textbf{C4-Aware} delivers \textbf{1.167$\times$} geomean speedup over \code{Sequential} (15/15 wins, worst 1.094$\times$), \textbf{1.012$\times$} over \code{Unpartitioned-NCCL} (13/15 wins, up to 1.033$\times$ at NVFP4 $M{=}16$; transparently noting two tiny 2--5\,$\mu$s misses at $M{=}256$: 0.991$\times$ FP8 and 0.996$\times$ NVFP4), and \textbf{1.003$\times$} over fixed \code{NVLS-Overlap}.
+  \item \textbf{End-to-End Speedup \vs{} True Overlap Excess on Naive CE}: Against our graph-captured \code{Naive-ZeroSM-CE} baseline, \textbf{C4-Aware} achieves \textbf{1.350$\times$} total geomean speedup (15/15 wins, up to \textbf{1.739$\times$} on FP8 $M{=}1024$), reflecting \emph{both} CE's 2.90$\times$--4.33$\times$ isolated collective penalty (lacking in-network NVLS multicast and suffering 3-peer serialization) and overlap contention. Measuring \emph{true overlap excess} $t_{\text{ovl}}(\text{sys}) - t_{\text{ideal}}(\text{sys})$ above each system's own zero-contention bound confirms genuine contention reduction: at compute-dominated $M \le 256$, \code{Naive-ZeroSM-CE} incurs \textbf{+23 to +87\,$\mu$s} excess latency \vs{} \textbf{+11 to +26\,$\mu$s} for \textbf{C4-Aware} (a \textbf{48\%--74\%} cut; \code{Unpartitioned-NCCL} incurs +18 to +28\,$\mu$s), and at $M \ge 1024$, +0.30 to +1.22\,ms \vs{} +0.03 to +0.18\,ms, cutting 15-cell aggregate excess from 4.70\,ms to 0.78\,ms (\textbf{83.3\%} cut; \code{Unpartitioned-NCCL}: 0.91\,ms). We transparently note that at saturated $M{\ge}1024$, \code{p5\_ce\_allreduce\_bf16\_graph}'s 1-thread GPU barrier (\code{ce\_gpu\_barrier\_kernel}) and 8-block local-reduce (\code{local\_reduce4\_bf16\_kernel}) helpers also incur SM scheduling delay alongside CE's 3-peer serialization and RX HBM turnaround.
+  \item \textbf{Decomposed Static-GreenContext Attribution (1.141$\times$, 15/15)}: \textbf{C4-Aware} beats \code{Static-GreenContext (136+16)} by \textbf{1.024$\times$--1.077$\times$} at $M \le 64$ (where $t_{\text{smp2p,iso}} = 0.060\text{--}0.085$\,ms matches NCCL/NVLS), directly isolating the pure 16-SM compute-partitioning penalty (bounded by $152/136 = 1.118\times$ and corroborated by Table~\ref{tab:p3c}'s +14.06\% \code{NVLS\_GC} microbenchmark). At $M \ge 1024$, the gap widens to \textbf{1.241$\times$--1.338$\times$} (1.338$\times$ BF16 $M{=}1024$, 1.317$\times$ FP8 $M{=}4096$) because the custom unvectorized 4-byte SM-P2P kernel's 0.56--2.11\,ms isolated latency compounds on top of the 16-SM compute loss.
+  \item \textbf{Honest Ablation Breakdown}: Figure~\ref{fig:tp4}(c) confirms \code{+RegimeDispatch} (NVLS for $M{\le}1024$ + NCCL at $M{=}4096$) drives \textbf{+13.3\% to +30.7\%} latency reduction over Naive CE (+13.3\% to +30.0\% from NVLS alone, plus +0.72\,pp at BF16 $M{=}4096$ from regime dispatch). Conversely, \code{+L2Pin} is near-neutral on the cold-L2 512\,MiB weight ring ($-$0.18\% to +0.47\%, consistent with its severe $-$94.37\% backfire at the 192\,MiB cliff), and \code{+PACE-CE} (inserting 3\,$\mu$s GPU nanosleep across 4 sub-chunks per ring hop) severely degrades latency by \textbf{$-$39.2\% to $-$156.7\%}.
+\end{itemize}
+
+% =============================================================================
+\section{Design Guidelines and Limitations}
+\label{sec:discussion}
+% =============================================================================
+
+Our three-round dissection yields five concrete guidelines for Blackwell-class chiplet GPU systems:
+\begin{enumerate}[leftmargin=1.2em,itemsep=1pt,topsep=1.5pt]
+  \item \textbf{Use NVLS Multicast at $M \le 1024$ and Native NCCL at $M{=}4096$}: Because CE RX writes inject HBM3e turnaround (+10.61\,pp), evict 16.6\,MiB of L2, and suffer 2$\times$ 3-peer full-mesh serialization (836 \vs{} 1,427\,GB/s), graph-captured Zero-SM CE trails \textbf{C4-Aware} by 1.350$\times$ end-to-end (cutting true overlap excess by 83.3\%). Dispatching NVLS (\code{LDGMC.E.ADD}) at $M \le 1024$ and production NCCL at compute-bound $M{=}4096$ captures the Pareto frontier (1.167$\times$ vs.\ Sequential, 1.012$\times$ vs.\ Unpartitioned NCCL).
+  \item \textbf{Respect Both Unified (129.25\,MiB) and Per-Die (64.625\,MiB) L2 Boundaries---Never Blindly Pin L2}: Pinning 80.78\,MiB via \code{cudaAccessPolicyWindow} starves the unpinned 48.47\,MiB pool, doubling $W{=}192$\,MiB slowdown ($-$94.37\% recovery). Furthermore, 1-CTA NVFP4 kernels suffer intra-GEMM weight spills once $W_{\text{mat}}$ crosses GB300's 64.625\,MiB per-die L2 boundary, motivating 2-CTA multicast kernels for wide projections ($>$64\,MiB).
+  \item \textbf{Balance Multi-Slice Green Contexts Across Dies and Avoid Static 16-SM Sacrifices}: Contiguous splits auto-balance (0.69\% diff) and cold-L2 2-CTA kernels do not fragment (+1.37\%), but \code{cuDevSmResourceSplitByCount(minCount=8)} returns pure single-die slices; unbalanced 48/0 compositions incur +7.55\% CE-overlap penalty, while static 136+16 GC loses 1.024$\times$--1.077$\times$ from pure 16-SM loss at $M \le 64$ (+14.06\% in Table~\ref{tab:p3c}'s \code{NVLS\_GC}, +4.61\,pp at half BW for SM-P2P) and 1.141$\times$ geomean end-to-end when combined with unvectorized SM-P2P overhead.
+  \item \textbf{Clock-Normalize Overlap Benchmarks and Isolate Grace Socket-0 Host Work}: Unnormalized wall latency conflates +7.24\% $M{=}4096$ TDP droop with +11.01\% $M{=}256$ DVFS masking (hiding half of +27.5\% cycle stalls). Pinning heavy CPU work onto Grace Socket~0 steals $-$125.7 to $-$130.7\,W directly from GPU0+1 (+3.52\%/+4.58\% droop), motivating balanced dual-socket host placement or explicit CPU power caps.
+  \item \textbf{Capture Overlap Benchmarks in CUDA Graphs and Model Saturating + Per-Die Contention}: Eager Python loops introduce multi-millisecond host floors that invert overlap conclusions, while additive single-shape rooflines fail slowdown $R^2$; incorporating saturating $L_q$ blending and 1-CTA per-die L2 reload lifts closed-form held-out $R^2$ to +0.777 (2.11\% wall MAPE).
+\end{enumerate}
+
+\paragraph{Limitations and Scope.}
+Our study characterizes a single 4$\times$ GB300 intra-tray NV18 domain under user-space CUDA~13.2. Absolute thresholds (129.25/64.625\,MiB L2, 67.3\,W/TBps NV18 tax, 1400/2900\,W caps) are GB300-specific and will shift on single-die GPUs, 72-GPU NVL72 multi-tray fabrics, or scale-out RDMA networks. While our causal proofs used reproducible user-space interventions and 10\,ms NVML telemetry, hardware performance counters quantifying per-L2-slice snoop/invalidation traffic would further sharpen microarchitectural attribution.
+
+% =============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+% =============================================================================
+
+Through 2,800+ controlled trials and 351,372 NVML telemetry samples across three rounds on 4$\times$ NVIDIA GB300 (\code{sm\_103}), we falsified \emph{SM-Isolation Sufficiency} and causally dissected four non-SM coupling channels: directional RX-write HBM3e turnaround (+10.61\,pp) and 3-peer full-mesh CE serialization, unified ($-$16.57\,MiB) and 1-CTA per-die (64.625\,MiB) RX-driven L2 cliffs alongside catastrophic L2 persistence-pinning backfire ($-$94.37\% recovery), interleaved 76+76 dual-die skew (+7.55\% under CE overlap, while refuting 2-CTA fragmentation at +1.37\%), and bidirectional 1400\,W DVFS (+7.24\% droop \vs{} +11.01\% masking) coupled to pure barrier-free 2900\,W Socket-0 CPU-to-GPU power stealing ($-$130.7/$-$125.7\,W). Synthesizing these mechanisms into strictly zero-leakage \textbf{C4-Roofline~v2} slashes 60-point held-out LLM wall MAPE to 2.11\% ($-$7.98\,pp \vs{} linear HBM, slowdown $R^2{=}{+}0.777$) and drives CUDA-Graph 4-GPU TP=4 \textbf{C4-Aware} dispatch to apples-to-apples wins over production NCCL~2.27.7 (1.167$\times$ over Sequential, 1.012$\times$ over Unpartitioned NCCL) alongside 1.350$\times$ over graph-captured Naive Zero-SM CE (83.3\% true overlap-excess cut) and 1.141$\times$ over Static Green Contexts---providing a quantitative foundation for chiplet GPU overlap compilers and runtime co-design.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

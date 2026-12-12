@@ -1,0 +1,62 @@
+{
+  "model_name": "C4-Roofline-v2",
+  "schema_version": 2,
+  "frozen_timestamp_utc": "2026-12-10T20:59:48.637647Z",
+  "cal_only_verified": true,
+  "zero_heldout_llm_leakage_verified": true,
+  "calibration_shapes": "N=8192,K=8192 + Pillar 1B/3 microbenchmarks + R3-B synthetic K=8192,N=4096..24576 ONLY (ZERO held-out LLM shapes)",
+  "calibration_input_files": [
+    "p0_preflight_probe.json",
+    "p1_directional_ce_and_l2_cliff.json",
+    "p1_synthetic_engines_and_fullmesh.json",
+    "p2_dvfs_power_and_module2900w.json",
+    "p3_green_ctx_disentanglement.json",
+    "r3b_nvfp4_perdie_l2_sweep.json"
+  ],
+  "n_calibration_gemm_points": 141,
+  "n_fitted_parameters": 12,
+  "params_sha256": "74cd9a8be6d04309305551689bc2926bc191f84228afdd926a88cf9b1f46928f",
+  "params": {
+    "k_TX": 0.47544162886755653,
+    "k_RX": 1.246310812524118,
+    "p_ridge": 3.3333544793868097,
+    "r_scale": 2.3044500924887887,
+    "q_blend": 9.882552589074459,
+    "rho_base_1cta": 0.3049818790711377,
+    "rho_die_1cta": 0.9783705960227417,
+    "c_RX": 18.952736610597167,
+    "eta_L2": 2.9999999999999996,
+    "lambda_stall": 1.0048222021596815,
+    "alpha_droop": 0.6249816546872161,
+    "alpha_boost": 3.400643137681345
+  },
+  "constants": {
+    "B_hbm_peak_gbs": 6772.004,
+    "L2_phys_mib": 129.25,
+    "L2_per_die_mib": 64.625,
+    "delta_L2_mib": 14.0,
+    "delta_L2_die_mib": 7.0,
+    "f_max_mhz": 2070.0,
+    "P_cap_gpu_w": 1400.0,
+    "P_static_w": 233.85360625,
+    "p_TX_idle_unidir_w_per_tbps": 104.1751345122126,
+    "p_RX_idle_unidir_w_per_tbps": 45.37326792261817,
+    "p_bidir_slope_w_per_tbps": 67.26727384564124,
+    "p_txrx_bidir_norm_factor": 0.8996053819425391,
+    "p_TX_w_per_tbps": 93.7165116717744,
+    "p_RX_w_per_tbps": 40.81803601950808,
+    "AI_ridge_phys": {
+      "BF16": 238.50601863697202,
+      "FP8": 508.55042141591184,
+      "NVFP4": 572.2621557486666
+    },
+    "S_tot": 152,
+    "delta_2cta": 0.009219133507374133,
+    "delta_die": 0.07554678271225335
+  },
+  "in_sample_calibration_fit": {
+    "wall_runtime_mape_pct": 2.0965473751600414,
+    "cycle_runtime_mape_pct": 2.4383939671777437,
+    "wall_slowdown_r2": 0.7615318430323732
+  }
+}
